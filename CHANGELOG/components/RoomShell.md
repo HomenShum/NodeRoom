@@ -1,5 +1,27 @@
 # RoomShell
 
+## 2026-11-29 — Open rooms chat-first by default
+
+Make the chat-first layout the default above 980px: a room with no `layout` link
+parameter and no stored choice now opens on the conversation. The full workspace
+is one switch away ("Chat-first layout" in Room controls) or `?layout=workspace`,
+and either choice is remembered per browser. Specs and the UI contract that
+describe the full workspace now pin `layout=workspace` explicitly.
+
+One defect surfaced and is fixed: in a lending room the fixed proof bar covered
+Send, attach and voice once the status rail it used to float over was hidden. The
+chat layout now ends its panels above the bar.
+
+Known gaps: the first-run walkthrough dock does not appear in the chat layout,
+and the lending bar's "Approve the sequential review proposal" has no direct
+route there (Binder, then Review queue).
+
+**Commit**: this commit. **Author**: Claude Code session for Homen Shum.
+
+**Evidence**: `e2e/chat-layout.spec.ts`, `e2e/smb-lending-golden-slice.spec.ts`, `tests/shellLayout.test.ts`
+
+**Touches**: `docs/design/UI_CONTRACT.md`, `src/design/uiContract.ts`
+
 ## 2026-11-29 — Add an opt-in chat-first layout
 
 Add a second arrangement of the desktop room: the conversation is the one centred

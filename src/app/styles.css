@@ -3319,6 +3319,11 @@ body.nr-honesty-on [data-evidence-class="unsourced"]     { background-color: col
 .r-app[data-layout="chat"] .r-shell-bottom { display: none; }
 /* The graph tab sets display inline, so hiding it here needs the override. */
 .r-app[data-layout="chat"] [data-testid="live-graph-rail-toggle"] { display: none !important; }
+/* A lending room adds a fixed proof bar along the bottom edge (.r-lending-proof-bar, a sibling of
+   the shell). In the workspace it floats over the status rail. With the rail resting it would sit
+   on the composer's send and attach controls, so the chat layout ends its panels above the bar.
+   76px = the bar's 12px offset + its 56px height + an 8px gap. */
+.r-app[data-layout="chat"]:has(~ .r-lending-proof-bar) .r-workspace { padding-bottom: 76px; }
 /* 981-1199px: the workspace floats the binder over the stage. In the chat layout that would cover
    the conversation and its composer, so the binder sits in the flow there instead. */
 @media (min-width: 981px) and (max-width: 1199px) {

@@ -3,10 +3,13 @@ import { test, expect } from "./fixtures";
 /**
  * Guided walkthrough (memory mode, no backend). Runs in real Chromium with a real viewport, so the
  * spotlight geometry is trustworthy here (unlike the headless preview, whose viewport can collapse).
+ *
+ * Both scenarios pin `layout=workspace`: the walkthrough dock exists only in the full workspace. The
+ * chat-first default never shows it, so without the pin the "does NOT auto-start" check proves nothing.
  */
 test.describe("guided tour (memory mode)", () => {
   test("first visit shows a non-blocking dock, then replays and spotlights real targets", async ({ page }) => {
-    await page.goto("/?mode=memory");
+    await page.goto("/?mode=memory&layout=workspace");
     await page.evaluate(() => { try { localStorage.removeItem("noderoom:tour:v1"); } catch { /* ignore */ } });
     await page.getByTestId("start-demo-room").click();
 
@@ -53,7 +56,7 @@ test.describe("guided tour (memory mode)", () => {
   });
 
   test("does NOT auto-start once the seen-flag is set", async ({ page }) => {
-    await page.goto("/?mode=memory");
+    await page.goto("/?mode=memory&layout=workspace");
     await page.evaluate(() => { try { localStorage.setItem("noderoom:tour:v1", "done"); } catch { /* ignore */ } });
     await page.getByTestId("start-demo-room").click();
     await expect(page.getByTestId("public-chat-panel").getByTestId("chat-composer")).toBeVisible();

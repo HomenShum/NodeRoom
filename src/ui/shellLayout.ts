@@ -5,9 +5,12 @@
  * "chat" puts the conversation in the middle as the one primary column. The binder starts closed
  * and the work surface opens beside the conversation only when someone opens an artifact.
  *
- * The default stays "workspace": the UI contract, the guided tour and the browser specs are written
- * against it. A reader opts in with `?layout=chat` (which also makes a shareable link) or the switch
- * in Room controls; the choice is remembered per browser.
+ * The default is "chat": with no `layout` URL parameter and no stored choice, a room above 980px
+ * opens on the conversation. The full workspace is reached with `?layout=workspace` (which also
+ * makes a shareable link) or by turning off the "Chat-first layout" switch in Room controls; the
+ * choice is remembered per browser. The UI contract's stable regions, the guided tour dock and the
+ * workspace browser specs are written against "workspace" and pin it explicitly. Screens at 980px
+ * or below never use the chat layout (see `initialPanels` and RoomShell's `chatLayout`).
  */
 export type ShellLayout = "workspace" | "chat";
 
@@ -24,9 +27,9 @@ export function readShellLayout(
   const forced = parseShellLayout(new URLSearchParams(search).get("layout"));
   if (forced) return forced;
   try {
-    return parseShellLayout(storage?.getItem(SHELL_LAYOUT_PREF_KEY)) ?? "workspace";
+    return parseShellLayout(storage?.getItem(SHELL_LAYOUT_PREF_KEY)) ?? "chat";
   } catch {
-    return "workspace"; // storage can be unavailable in privacy-restricted contexts
+    return "chat"; // storage can be unavailable in privacy-restricted contexts
   }
 }
 

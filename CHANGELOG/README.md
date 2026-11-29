@@ -28,5 +28,6 @@ entries have not been invented or backfilled.
 - [Chat-native reference set](qa/chat-native-reference-set.md)
 - [Temporal diligence reference](qa/temporal-diligence-reference.md)
 - [Proof board](qa/proof-board.md)
+- [Public lane: FinQA](qa/public-lane-finqa.md)
 
 See [TEMPLATE.md](TEMPLATE.md) before adding or editing a lane.

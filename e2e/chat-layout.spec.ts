@@ -1,12 +1,12 @@
 /**
- * Chat-first layout (`?layout=chat` or the switch in Room controls).
+ * Chat-first layout: the default above 980px, also reachable with `?layout=chat`.
  *
- * Persona: an analyst who came to ask the room's agent a question. In the default workspace they
+ * Persona: an analyst who came to ask the room's agent a question. In the full workspace they
  * meet a binder, a tab strip, a tour dock and a status rail before they find the composer. In the
  * chat layout the conversation is the page; the binder and the work surface open only when asked.
  *
- * Memory mode, no backend, no keys. The default layout must stay exactly as it was: the UI contract
- * and most other specs are written against it.
+ * Memory mode, no backend, no keys. The full workspace must stay exactly as it was behind
+ * `?layout=workspace` or the Room controls switch: the UI contract and most other specs pin it.
  */
 import { test, expect } from "./fixtures";
 import type { Page } from "@playwright/test";
@@ -53,15 +53,29 @@ test.describe("chat-first layout", () => {
     await expectNoHorizontalOverflow(page, "chat layout");
   });
 
-  test("leaves the default workspace untouched when nobody asks for it", async ({ page }) => {
-    await openRoom(page);
+  test("is the default: a first-time visitor with no link parameter and no stored choice lands on the conversation", async ({ page }) => {
+    // No openRoom() here: that helper marks the tour as seen. A first visit has no flags at all.
+    await page.goto(ROOM, { waitUntil: "domcontentloaded" });
+    await expect(page.locator(".r-app")).toBeVisible({ timeout: 30_000 });
+
+    expect(await page.evaluate(() => [localStorage.getItem("noderoom:shellLayout:v1"), localStorage.getItem("noderoom:tour:v1")]), "nothing was chosen or seen beforehand").toEqual([null, null]);
+    await expect(page.locator(".r-app")).toHaveAttribute("data-layout", "chat");
+    await expect(page.getByTestId("chat-composer"), "the composer is usable straight away").toBeVisible();
+    for (const testId of ["left-rail", "artifact-panel", "shell-bottom", "walkthrough-dock", "guided-tour"]) {
+      await expect(page.getByTestId(testId), `${testId} does not greet a first visit`).toBeHidden();
+    }
+    await expect(page.getByTestId("chat-layout-toggles").locator("button")).toHaveCount(2);
+  });
+
+  test("leaves the full workspace untouched behind ?layout=workspace", async ({ page }) => {
+    await openRoom(page, "&layout=workspace");
 
     await expect(page.locator(".r-app")).toHaveAttribute("data-layout", "workspace");
     for (const testId of ["left-rail", "artifact-panel", "copilot-panel", "shell-bottom"]) {
       await expect(page.getByTestId(testId)).toBeVisible();
     }
     await expect(page.getByTestId("chat-layout-toggles")).toHaveCount(0);
-    await expect(page.locator(".r-top .r-toggle-group"), "wide default bar still carries no panel toggles").toHaveCount(0);
+    await expect(page.locator(".r-top .r-toggle-group"), "wide workspace bar still carries no panel toggles").toHaveCount(0);
   });
 
   test("opens the work surface beside the conversation, conversation first in reading order", async ({ page }) => {
@@ -114,8 +128,27 @@ test.describe("chat-first layout", () => {
     await expect(page.getByRole("log").getByText("Which Q3 variance still needs a source?")).toBeVisible();
   });
 
-  test("the choice is remembered, and the switch in Room controls turns it back off", async ({ page }) => {
+  test("the switch in Room controls turns the default off, and either choice is remembered", async ({ page }) => {
+    // Was: started from a workspace default and switched chat on first. The default is chat now, so
+    // the same switch is exercised off-then-on, with a reload after each to prove it is remembered.
     await openRoom(page);
+    await expect(page.locator(".r-app")).toHaveAttribute("data-layout", "chat");
+    await expect(page.getByTestId("left-rail")).toBeHidden();
+
+    await page.getByTestId("room-settings-btn").click();
+    await page.getByTestId("chat-layout-switch").click();
+    await expect(page.locator(".r-app")).toHaveAttribute("data-layout", "workspace");
+    for (const testId of ["left-rail", "artifact-panel", "shell-bottom"]) {
+      await expect(page.getByTestId(testId), `${testId} returns with the workspace`).toBeVisible();
+    }
+
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(page.getByTestId("copilot-panel")).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator(".r-app"), "switching off survives a reload without the URL parameter").toHaveAttribute("data-layout", "workspace");
+    for (const testId of ["left-rail", "artifact-panel", "shell-bottom"]) {
+      await expect(page.getByTestId(testId), `${testId} is still there after the reload`).toBeVisible();
+    }
+
     await page.getByTestId("room-settings-btn").click();
     await page.getByTestId("chat-layout-switch").click();
     await expect(page.locator(".r-app")).toHaveAttribute("data-layout", "chat");
@@ -124,13 +157,6 @@ test.describe("chat-first layout", () => {
     await page.reload({ waitUntil: "domcontentloaded" });
     await expect(page.getByTestId("copilot-panel")).toBeVisible({ timeout: 30_000 });
     await expect(page.locator(".r-app"), "remembered across a reload without the URL parameter").toHaveAttribute("data-layout", "chat");
-
-    await page.getByTestId("room-settings-btn").click();
-    await page.getByTestId("chat-layout-switch").click();
-    await expect(page.locator(".r-app")).toHaveAttribute("data-layout", "workspace");
-    for (const testId of ["left-rail", "artifact-panel", "shell-bottom"]) {
-      await expect(page.getByTestId(testId), `${testId} returns with the workspace`).toBeVisible();
-    }
   });
 });
 
@@ -221,5 +247,11 @@ test.describe("chat-first layout across widths", () => {
     await openRoom(page, "&layout=chat");
     await expect(page.locator(".r-app")).toHaveAttribute("data-layout", "workspace");
     await expect(page.getByTestId("chat-layout-toggles")).toHaveCount(0);
+
+    // Same for the default: with no parameter a compact screen still gets its single-pane shell.
+    await openRoom(page);
+    await expect(page.locator(".r-app")).toHaveAttribute("data-layout", "workspace");
+    await expect(page.getByTestId("chat-layout-toggles")).toHaveCount(0);
+    await expect(page.getByTestId("artifact-panel"), "the work surface is the compact pane, as before").toBeVisible();
   });
 });

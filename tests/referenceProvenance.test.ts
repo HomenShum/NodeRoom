@@ -14,8 +14,11 @@ describe("Investigation Mode reference provenance", () => {
       ok: true,
       findings: [],
       summary: {
-        observations: 6,
-        rules: 7,
+        // Corpus census. Was 6 observations and 7 rules until 2026-11-29, when the chat-native
+        // reference set added six observation files and rules 8 and 9. Nothing else changed:
+        // findings stay empty and the cited-fact count is the same.
+        observations: 12,
+        rules: 9,
         scoreReceipts: 1,
         citedFacts: 14,
         durableScreenshotVerified: true,
