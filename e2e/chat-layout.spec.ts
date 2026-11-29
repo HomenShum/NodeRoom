@@ -49,7 +49,14 @@ test.describe("chat-first layout", () => {
     for (const testId of ["left-rail", "artifact-panel", "shell-bottom", "walkthrough-dock", "live-graph-rail-toggle"]) {
       await expect(page.getByTestId(testId), `${testId} rests until asked for`).toBeHidden();
     }
-    await expect(page.getByTestId("chat-layout-toggles").locator("button"), "two toggles: navigation and the detail surface").toHaveCount(2);
+    // Was one group of two on the right. Navigation now sits at the left edge, beside the panel
+    // it opens, which leaves three controls on the right of the bar.
+    await expect(page.getByTestId("chat-layout-toggles").locator("button"), "the detail-surface toggle stays on the right").toHaveCount(1);
+    const binderToggle = (await page.getByTestId("chat-binder-toggle").boundingBox())!;
+    expect(binderToggle.x, "the binder toggle sits at the left edge of the bar").toBeLessThan(80);
+    const rightControls = await page.locator(".r-top").locator("button").evaluateAll((buttons) => buttons.filter((b) => b.getBoundingClientRect().left > window.innerWidth / 2 && b.getClientRects().length > 0).map((b) => b.getAttribute("aria-label")));
+    expect(rightControls, "three controls on the right of the bar: work surface, people, room controls").toHaveLength(3);
+    await expect(page.locator(".r-composer-suggestions button"), "three suggestion chips under the composer").toHaveCount(3);
     await expectNoHorizontalOverflow(page, "chat layout");
   });
 
@@ -64,7 +71,8 @@ test.describe("chat-first layout", () => {
     for (const testId of ["left-rail", "artifact-panel", "shell-bottom", "walkthrough-dock", "guided-tour"]) {
       await expect(page.getByTestId(testId), `${testId} does not greet a first visit`).toBeHidden();
     }
-    await expect(page.getByTestId("chat-layout-toggles").locator("button")).toHaveCount(2);
+    await expect(page.getByTestId("chat-layout-toggles").locator("button")).toHaveCount(1); // was 2: the binder toggle moved to the left edge
+    await expect(page.getByTestId("chat-binder-toggle")).toBeVisible();
   });
 
   // Persona: someone opening a room for the first time. The walkthrough dock does not exist in the
@@ -73,7 +81,7 @@ test.describe("chat-first layout", () => {
     await page.goto(ROOM, { waitUntil: "domcontentloaded" });
     const hint = page.getByTestId("chat-first-hint");
     await expect(hint).toBeVisible({ timeout: 30_000 });
-    await expect(hint).toContainText("Files and the work surface open from the two buttons at the top right");
+    await expect(hint).toContainText("Files open from the button at the top left, the work surface from the top right");
 
     // It sits in the conversation's column and does not cover the composer or the thread.
     const hintBox = (await hint.boundingBox())!;

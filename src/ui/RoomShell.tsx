@@ -718,11 +718,15 @@ export function RoomShell({ roomId, me, onLeave, onSignOut, proof }: { roomId: s
       <IconButton className="fx-iconbtn" data-mobile-label="Chat" active={show.copilot} title="Copilot" aria-label="Toggle Copilot panel" onClick={toggleCopilot}><PanelRight size={16} /></IconButton>
     </div>
   );
-  // Chat layout keeps two toggles in the bar: navigation and the one detail surface. There is no
-  // chat toggle because the conversation is the page.
+  // Chat layout keeps two toggles in the bar, each beside the panel it opens: navigation at the
+  // left edge, the one detail surface on the right. There is no chat toggle because the
+  // conversation is the page. Keeping navigation on the left leaves three controls on the right
+  // (work surface, people, room controls), the count the reference set shows (design-dna rule 8).
+  const chatBinderToggle = (
+    <IconButton className="fx-iconbtn" data-testid="chat-binder-toggle" active={show.left} title="Room Binder" aria-label="Toggle Room Binder panel" aria-pressed={show.left} onClick={toggleBinder}><PanelLeft size={16} /></IconButton>
+  );
   const chatLayoutToggles = (
     <div className="r-toggle-group" data-testid="chat-layout-toggles">
-      <IconButton className="fx-iconbtn" active={show.left} title="Room Binder" aria-label="Toggle Room Binder panel" aria-pressed={show.left} onClick={toggleBinder}><PanelLeft size={16} /></IconButton>
       <IconButton className="fx-iconbtn" active={show.stage} title="Work Surface" aria-label="Toggle Work Surface panel" aria-pressed={show.stage} onClick={toggleWorkSurface}><Table2 size={16} /></IconButton>
     </div>
   );
@@ -750,6 +754,7 @@ export function RoomShell({ roomId, me, onLeave, onSignOut, proof }: { roomId: s
     <TraceLensProvider>
     <div className="r-app nr-app-shell" data-bg-glow={String(backgroundGlow)} data-layout={chatLayout ? "chat" : "workspace"} data-work-open={String(chatLayout && show.stage)} style={shellStyle}>
       <div className="r-top fx-top nr-topbar" data-noderoom-surface="shell.topbar">
+        {chatLayout && chatBinderToggle}
         <div className="r-mark fx-mark nr-brand-mark">N</div>
         <div className="r-brand">NodeRoom <span>· {room.title}</span></div>
         {/* The code chip LOOKS like a button, so it must be one — sharing the code is the core
@@ -840,7 +845,7 @@ export function RoomShell({ roomId, me, onLeave, onSignOut, proof }: { roomId: s
 
       {chatLayout && chatHintOpen && (
         <div className="r-chat-hint" role="note" data-testid="chat-first-hint">
-          <span>Ask the room or @nodeagent below. Files and the work surface open from the two buttons at the top right.</span>
+          <span>Ask the room or @nodeagent below. Files open from the button at the top left, the work surface from the top right.</span>
           <button type="button" className="r-chat-hint-action" onClick={startTour}>Show me around</button>
           <button type="button" className="r-chat-hint-action" data-testid="chat-first-hint-dismiss" onClick={dismissChatHint}>Got it</button>
         </div>

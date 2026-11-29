@@ -64,7 +64,7 @@
     {
       "id": "suggestion-chips",
       "question": "Does the composer offer three to five suggestion chips, as the references do?",
-      "score": 0,
+      "score": 1,
       "maxScore": 1,
       "citations": [
         "obs-manus-home-1/f3",
@@ -74,12 +74,12 @@
       "subjectEvidence": [
         "evidence/chat-first-layout/after-first-1440x900.png"
       ],
-      "finding": "Two chips are shown under the composer; the references show five, three and four. Not changed in this pass: the chips come from the active artifact's kind in src/ui/Chat.tsx, and adding more is a content decision."
+      "finding": "Three chips are shown under the composer when an artifact is active, as in the sample room: the prompts for what is open plus general ones not already listed. Before this pass there were two. With no artifact active there are still two, because only two general prompts exist. The references show five, three and four."
     },
     {
       "id": "header-controls",
       "question": "Does the right side of the header hold three controls or fewer?",
-      "score": 0,
+      "score": 1,
       "maxScore": 1,
       "citations": [
         "obs-manus-home-1/f6",
@@ -89,11 +89,11 @@
       "subjectEvidence": [
         "evidence/chat-first-layout/after-first-1440x900.png"
       ],
-      "finding": "Five controls are shown in the top bar: copy invite link, binder, work surface, people, room controls. The references show three, three and two. Not changed in this pass."
+      "finding": "Three controls sit on the right of the bar: work surface, people, room controls. Before this pass there were four, because the binder toggle sat there too; it now sits at the left edge beside the panel it opens. The invite-code chip is on the left next to the room name. The references show three, three and two on the right."
     }
   ],
-  "score": 3,
-  "scoreBasis": "Sum of criterion scores; 1 + 1 + 1 + 0 + 0 = 3.",
+  "score": 5,
+  "scoreBasis": "Sum of criterion scores; 1 + 1 + 1 + 1 + 1 = 5. An earlier capture the same day scored 3: two chips and four right-side header controls.",
   "citedFacts": [
     "obs-chatgpt-deep-research-activity-1/f1",
     "obs-chatgpt-deep-research-activity-1/f7",
@@ -116,22 +116,22 @@
     "reason": "No independent human review was recorded for this automated score."
   },
   "evidence": {
-    "repositoryCommitAtCapture": "6d2cb70c570adc83750a90b45dd996b1680b7570",
-    "captureNote": "Captured from the working tree on top of this commit, with the conversation-share fix and the first-visit line applied; memory mode, sample room, 1440x900.",
+    "repositoryCommitAtCapture": "7a006ba7799bd707a259b874b2baae9fdd3c679c",
+    "captureNote": "Captured from the working tree on top of this commit, with the conversation-share fix, the first-visit line, the third chip and the left-edge binder toggle applied; memory mode, sample room, 1440x900.",
     "exactLocalScreenshot": {
       "path": "evidence/chat-first-layout/after-first-1440x900.png",
-      "sha256": "941c4254d155fe94a4de3ce84cb6ef641fafdf204cd5610b9e0582b6ca1a1d2e",
+      "sha256": "910cf799eae53958fca3e398726557443a9bdc12b7c7366608d12e1ce5731fca",
       "gating": true
     },
     "durableScreenshot": {
       "path": "evidence/chat-first-layout/after-work-surface-1440x900.png",
-      "sha256": "3c71c254c7219867c447f2433bfcdbc013b71be103b54e31b51b30c1ca7a109c",
+      "sha256": "5894b852f3de877c907b87754716b6390d8edb0ea2375acf268142bb34bcd84a",
       "gating": true
     },
     "otherScreenshots": [
       {
         "path": "evidence/chat-first-layout/first-visit-hint-1440x900.png",
-        "sha256": "80fff2794f5b7893b926c622ffa600128bb7fbb3618fa9ca944917b409611847"
+        "sha256": "8f6f6d44db0767023dd2f891546c7c228e82a5251dd180225360c0c27e37bdb6"
       },
       {
         "path": "evidence/chat-first-layout/before-work-surface-1440x900.png",

@@ -1,5 +1,20 @@
 # RoomShell
 
+## 2026-11-29 — Move the binder toggle to the left edge and offer a third suggestion chip
+
+In the chat-first layout the binder toggle now sits at the left edge of the top
+bar, beside the panel it opens. That leaves three controls on the right (work
+surface, people, room controls), the count the reference set shows. The composer
+lists up to three suggestion chips: the prompts for what is open, then the
+general ones not already listed. The chat-first score receipt is re-captured at
+5 of 5 (it was 3 of 5 earlier the same day).
+
+**Commit**: this commit. **Author**: Claude Code session for Homen Shum.
+
+**Evidence**: `e2e/chat-layout.spec.ts`, `design-dna/score-receipts/score-chat-first-layout-2026-11-29.json`, `evidence/chat-first-layout/`
+
+**Touches**: `src/ui/Chat.tsx`
+
 ## 2026-11-29 — Give the conversation 28% beside the work surface, and orient a first visit
 
 Two changes to the chat-first layout, both measured against the Mobbin reference
