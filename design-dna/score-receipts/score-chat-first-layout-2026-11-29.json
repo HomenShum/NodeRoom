@@ -1,0 +1,151 @@
+{
+  "schemaVersion": "noderoom.design-dna-score-receipt/v1",
+  "id": "score-chat-first-layout-2026-11-29",
+  "surface": "NodeRoom room shell, chat-first layout (default above 980px)",
+  "ruleIds": [
+    "rule-8"
+  ],
+  "scale": {
+    "min": 0,
+    "max": 5,
+    "anchors": {
+      "0": "No cited relationship is present in the subject evidence.",
+      "5": "All five cited relationships are present in the subject evidence."
+    }
+  },
+  "criteria": [
+    {
+      "id": "column-count",
+      "question": "Does the screen show at most three columns, with the detail surface absent until it is asked for?",
+      "score": 1,
+      "maxScore": 1,
+      "citations": [
+        "obs-chatgpt-deep-research-activity-1/f1",
+        "obs-dropbox-dash-canvas-1/f1",
+        "obs-zapier-central-chat-activity-1/f1"
+      ],
+      "subjectEvidence": [
+        "e2e/chat-layout.spec.ts: 'opens on the conversation alone'",
+        "e2e/chat-layout.spec.ts: 'the binder is navigation'",
+        "evidence/chat-first-layout/after-first-1440x900.png"
+      ],
+      "finding": "At 1440x900 the first screen is one column (the conversation, 820px). The work surface and the binder each open from one button, for at most three columns. References show two or three."
+    },
+    {
+      "id": "conversation-share-beside-canvas",
+      "question": "Beside an open detail surface, does the conversation keep the 26 to 28 percent of the viewport the references give it?",
+      "score": 1,
+      "maxScore": 1,
+      "citations": [
+        "obs-langdock-canvas-1/f1",
+        "obs-dropbox-dash-canvas-1/f2",
+        "obs-semrush-focus-mode-1/f2"
+      ],
+      "subjectEvidence": [
+        "e2e/chat-layout.spec.ts: 'opens the work surface beside the conversation' asserts 26 to 30 percent",
+        "evidence/chat-first-layout/after-work-surface-1440x900.png",
+        "evidence/chat-first-layout/before-work-surface-1440x900.png"
+      ],
+      "finding": "Measured 403px of 1440 (28.0 percent) after the fix. Before it the conversation was 350px (24.3 percent): an older !important panel rule overrode the intended width and no assertion checked the share."
+    },
+    {
+      "id": "single-text-input",
+      "question": "Is there exactly one text input on the first screen?",
+      "score": 1,
+      "maxScore": 1,
+      "citations": [
+        "obs-manus-home-1/f1"
+      ],
+      "subjectEvidence": [
+        "evidence/chat-first-layout/after-first-1440x900.png"
+      ],
+      "finding": "Measured one visible text input on the first screen: the composer, 781px wide."
+    },
+    {
+      "id": "suggestion-chips",
+      "question": "Does the composer offer three to five suggestion chips, as the references do?",
+      "score": 0,
+      "maxScore": 1,
+      "citations": [
+        "obs-manus-home-1/f3",
+        "obs-zapier-central-chat-activity-1/f4",
+        "obs-semrush-focus-mode-1/f4"
+      ],
+      "subjectEvidence": [
+        "evidence/chat-first-layout/after-first-1440x900.png"
+      ],
+      "finding": "Two chips are shown under the composer; the references show five, three and four. Not changed in this pass: the chips come from the active artifact's kind in src/ui/Chat.tsx, and adding more is a content decision."
+    },
+    {
+      "id": "header-controls",
+      "question": "Does the right side of the header hold three controls or fewer?",
+      "score": 0,
+      "maxScore": 1,
+      "citations": [
+        "obs-manus-home-1/f6",
+        "obs-zapier-central-chat-activity-1/f5",
+        "obs-chatgpt-deep-research-activity-1/f7"
+      ],
+      "subjectEvidence": [
+        "evidence/chat-first-layout/after-first-1440x900.png"
+      ],
+      "finding": "Five controls are shown in the top bar: copy invite link, binder, work surface, people, room controls. The references show three, three and two. Not changed in this pass."
+    }
+  ],
+  "score": 3,
+  "scoreBasis": "Sum of criterion scores; 1 + 1 + 1 + 0 + 0 = 3.",
+  "citedFacts": [
+    "obs-chatgpt-deep-research-activity-1/f1",
+    "obs-chatgpt-deep-research-activity-1/f7",
+    "obs-dropbox-dash-canvas-1/f1",
+    "obs-dropbox-dash-canvas-1/f2",
+    "obs-langdock-canvas-1/f1",
+    "obs-manus-home-1/f1",
+    "obs-manus-home-1/f3",
+    "obs-manus-home-1/f6",
+    "obs-semrush-focus-mode-1/f2",
+    "obs-semrush-focus-mode-1/f4",
+    "obs-zapier-central-chat-activity-1/f1",
+    "obs-zapier-central-chat-activity-1/f4",
+    "obs-zapier-central-chat-activity-1/f5"
+  ],
+  "humanReview": {
+    "status": "not-run",
+    "decision": null,
+    "reviewer": null,
+    "reason": "No independent human review was recorded for this automated score."
+  },
+  "evidence": {
+    "repositoryCommitAtCapture": "6d2cb70c570adc83750a90b45dd996b1680b7570",
+    "captureNote": "Captured from the working tree on top of this commit, with the conversation-share fix and the first-visit line applied; memory mode, sample room, 1440x900.",
+    "exactLocalScreenshot": {
+      "path": "evidence/chat-first-layout/after-first-1440x900.png",
+      "sha256": "941c4254d155fe94a4de3ce84cb6ef641fafdf204cd5610b9e0582b6ca1a1d2e",
+      "gating": true
+    },
+    "durableScreenshot": {
+      "path": "evidence/chat-first-layout/after-work-surface-1440x900.png",
+      "sha256": "3c71c254c7219867c447f2433bfcdbc013b71be103b54e31b51b30c1ca7a109c",
+      "gating": true
+    },
+    "otherScreenshots": [
+      {
+        "path": "evidence/chat-first-layout/first-visit-hint-1440x900.png",
+        "sha256": "80fff2794f5b7893b926c622ffa600128bb7fbb3618fa9ca944917b409611847"
+      },
+      {
+        "path": "evidence/chat-first-layout/before-work-surface-1440x900.png",
+        "sha256": "c44d309fe916f4baaf9cc042ffd20d4f997a442a4fc20153c64cd85ac988bc89"
+      }
+    ]
+  },
+  "notScored": [
+    "Rule 9 (composer enabled during a run, progress as one in-thread item) was not observed in this pass.",
+    "The first-visit line has no direct reference: the closest fact is a dismissible hint above the composer during a run (obs-chatgpt-deep-research-activity-1/f5), which is a different moment and a different position.",
+    "Animation timing, easing, and choreography were not observed; Mobbin captures are static.",
+    "No independent user-completion study was run."
+  ],
+  "boundary": "This receipt scores how the chat-first layout compares with five cited reference facts at one viewport size. It is not a usability result.",
+  "scoredBy": "claude-code-session",
+  "scoredAt": "2026-11-29"
+}

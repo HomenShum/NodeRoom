@@ -1,5 +1,28 @@
 # RoomShell
 
+## 2026-11-29 — Give the conversation 28% beside the work surface, and orient a first visit
+
+Two changes to the chat-first layout, both measured against the Mobbin reference
+set in `design-dna/`:
+
+- Beside an open work surface the conversation was 350px of 1440 (24%). The
+  references give it 26 to 28%. The width meant to do that was an inline style
+  that an older `!important` panel rule overrode, so it never applied. The rule
+  now lives in `styles.css`; measured 403px (28%).
+- A first visit in the chat layout got no orientation, because the walkthrough
+  dock belongs to the full workspace. It now gets one dismissible line saying
+  where files and the work surface are, with a button that starts the tour.
+
+Scored against five cited reference facts: 3 of 5. The two misses are recorded,
+not fixed: two suggestion chips where the references show three to five, and
+five header controls where they show two or three.
+
+**Commit**: this commit. **Author**: Claude Code session for Homen Shum.
+
+**Evidence**: `e2e/chat-layout.spec.ts`, `design-dna/score-receipts/score-chat-first-layout-2026-11-29.json`, `evidence/chat-first-layout/`
+
+**Touches**: `CHANGELOG/qa/chat-native-reference-set.md`
+
 ## 2026-11-29 — Open rooms chat-first by default
 
 Make the chat-first layout the default above 980px: a room with no `layout` link

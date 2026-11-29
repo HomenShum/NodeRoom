@@ -255,6 +255,11 @@ export function RoomShell({ roomId, me, onLeave, onSignOut, proof }: { roomId: s
   const [rememberAutoAccept, setRememberAutoAccept] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
   const [walkDockOpen, setWalkDockOpen] = useState(false);
+  // Chat layout, first visit: one dismissible line instead of the walkthrough dock. It says where
+  // the two hidden surfaces are and offers the tour; either button marks the tour as seen.
+  const [chatHintOpen, setChatHintOpen] = useState(() => {
+    try { return localStorage.getItem(TOUR_KEY) !== "done"; } catch { return false; }
+  });
   const [dockStep, setDockStep] = useState(0);
   const [tweaksOpen, setTweaksOpen] = useState(false);
   const [accent, setAccent] = useState<AccentKey>("terra");
@@ -478,6 +483,7 @@ export function RoomShell({ roomId, me, onLeave, onSignOut, proof }: { roomId: s
   // Open the tour from a clean, known layout: all panels shown + the financial grid selected, ONCE.
   // Steps then anchor only to always-visible elements, so there are no per-step side-effects to thrash.
   const startTour = () => {
+    setChatHintOpen(false);
     if (varianceArt) openArtifact(varianceArt.id);
     setShow({ left: true, stage: true, copilot: true });
     setCopilotTab("public");
@@ -554,6 +560,10 @@ export function RoomShell({ roomId, me, onLeave, onSignOut, proof }: { roomId: s
     if (rememberAutoAccept) localStorage.setItem(AUTO_ACCEPT_PREF_KEY, "host-consented");
     setAutoAcceptModal(false);
     store.toggleAutoAllow(roomId, me);
+  };
+  const dismissChatHint = () => {
+    setChatHintOpen(false);
+    try { localStorage.setItem(TOUR_KEY, "done"); } catch { /* ignore */ }
   };
   const dismissWalkDock = () => {
     setWalkDockOpen(false);
@@ -729,15 +739,16 @@ export function RoomShell({ roomId, me, onLeave, onSignOut, proof }: { roomId: s
       activeArtifactId={curArt?.id ?? artId}
       onOpenArtifact={openArtifact}
       // Alone, the conversation is a centred reading column; beside an open artifact it narrows to a
-      // companion column. Widths follow the reference set in design-dna (chat 26-28% beside a canvas).
+      // companion column. That width lives in styles.css (data-work-open): the shell's own panel
+      // rule is !important, so an inline width here is ignored.
       style={chatLayout
-        ? (show.stage ? { width: "clamp(340px, 30%, 460px)", flex: "0 0 auto" } : { flex: "1 1 auto", maxWidth: 820, marginInline: "auto" })
+        ? (show.stage ? { flex: "0 0 auto" } : { flex: "1 1 auto", maxWidth: 820, marginInline: "auto" })
         : { width: layout.right }}
     />
   );
   return (
     <TraceLensProvider>
-    <div className="r-app nr-app-shell" data-bg-glow={String(backgroundGlow)} data-layout={chatLayout ? "chat" : "workspace"} style={shellStyle}>
+    <div className="r-app nr-app-shell" data-bg-glow={String(backgroundGlow)} data-layout={chatLayout ? "chat" : "workspace"} data-work-open={String(chatLayout && show.stage)} style={shellStyle}>
       <div className="r-top fx-top nr-topbar" data-noderoom-surface="shell.topbar">
         <div className="r-mark fx-mark nr-brand-mark">N</div>
         <div className="r-brand">NodeRoom <span>· {room.title}</span></div>
@@ -827,6 +838,13 @@ export function RoomShell({ roomId, me, onLeave, onSignOut, proof }: { roomId: s
         </div>
       ) : null}
 
+      {chatLayout && chatHintOpen && (
+        <div className="r-chat-hint" role="note" data-testid="chat-first-hint">
+          <span>Ask the room or @nodeagent below. Files and the work surface open from the two buttons at the top right.</span>
+          <button type="button" className="r-chat-hint-action" onClick={startTour}>Show me around</button>
+          <button type="button" className="r-chat-hint-action" data-testid="chat-first-hint-dismiss" onClick={dismissChatHint}>Got it</button>
+        </div>
+      )}
       <div className="r-workspace nr-workspace" data-shell="june-2026">
         {show.left && <LeftRail roomId={roomId} me={me} artId={curArt?.id ?? artId} style={{ width: layout.left }} onPick={openArtifact} />}
         {show.left && <ResizeHandle label="Resize files panel" value={layout.left} min={leftPanelBounds.min} max={leftPanelBounds.max} onResize={(width) => resizePanelTo("left", width)} onPointerDown={(x) => startResize("left", x)} />}

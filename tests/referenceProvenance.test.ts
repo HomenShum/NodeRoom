@@ -19,7 +19,7 @@ describe("Investigation Mode reference provenance", () => {
         // findings stay empty and the cited-fact count is the same.
         observations: 12,
         rules: 9,
-        scoreReceipts: 1,
+        scoreReceipts: 2, // was 1 until score-chat-first-layout-2026-11-29 was added
         citedFacts: 14,
         durableScreenshotVerified: true,
       },

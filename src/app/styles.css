@@ -3324,6 +3324,16 @@ body.nr-honesty-on [data-evidence-class="unsourced"]     { background-color: col
    on the composer's send and attach controls, so the chat layout ends its panels above the bar.
    76px = the bar's 12px offset + its 56px height + an 8px gap. */
 .r-app[data-layout="chat"]:has(~ .r-lending-proof-bar) .r-workspace { padding-bottom: 76px; }
+/* Beside an open work surface the conversation keeps 28% of the viewport (design-dna: chat is
+   26-28% beside a canvas in Langdock, Dropbox Dash and Semrush). The shell's panel rule in
+   primitives.css is !important and pins it to about 350px, so this has to be !important too. */
+.r-app[data-layout="chat"][data-work-open="true"] .nr-workspace > .r-panel.right { width: clamp(360px, 28vw, 520px) !important; }
+/* First visit in the chat layout: one dismissible line above the conversation, in its column. */
+.r-chat-hint { flex: none; display: flex; align-items: center; gap: 10px; width: min(820px, calc(100% - 24px)); margin: 8px auto 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-secondary); color: var(--text-muted); font-size: 12.5px; line-height: 1.45; }
+.r-chat-hint > span { flex: 1; min-width: 0; }
+.r-chat-hint-action { flex: none; min-height: 28px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--text-primary); font-size: 12px; font-weight: 600; cursor: pointer; }
+.r-chat-hint-action:hover { background: var(--bg-hover); }
+.r-chat-hint-action:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
 /* 981-1199px: the workspace floats the binder over the stage. In the chat layout that would cover
    the conversation and its composer, so the binder sits in the flow there instead. */
 @media (min-width: 981px) and (max-width: 1199px) {

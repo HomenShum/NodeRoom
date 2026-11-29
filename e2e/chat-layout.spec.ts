@@ -67,6 +67,47 @@ test.describe("chat-first layout", () => {
     await expect(page.getByTestId("chat-layout-toggles").locator("button")).toHaveCount(2);
   });
 
+  // Persona: someone opening a room for the first time. The walkthrough dock does not exist in the
+  // chat layout, so without this line they are never told that files and the work surface exist.
+  test("a first visit gets one dismissible line of orientation, and it never comes back once dismissed", async ({ page }) => {
+    await page.goto(ROOM, { waitUntil: "domcontentloaded" });
+    const hint = page.getByTestId("chat-first-hint");
+    await expect(hint).toBeVisible({ timeout: 30_000 });
+    await expect(hint).toContainText("Files and the work surface open from the two buttons at the top right");
+
+    // It sits in the conversation's column and does not cover the composer or the thread.
+    const hintBox = (await hint.boundingBox())!;
+    const chatBox = (await page.getByTestId("copilot-panel").boundingBox())!;
+    expect(hintBox.y + hintBox.height, "the hint ends above the conversation panel").toBeLessThanOrEqual(chatBox.y + 1);
+    expect(Math.abs(hintBox.x - chatBox.x), "the hint shares the conversation's left edge").toBeLessThanOrEqual(2);
+    await page.getByTestId("chat-composer").fill("Is the hint in my way?");
+    await page.getByRole("button", { name: "Send message" }).click();
+    await expect(page.getByRole("log").getByText("Is the hint in my way?"), "a message can be sent with the hint still showing").toBeVisible();
+    await expectNoHorizontalOverflow(page, "first visit with the hint");
+
+    await page.getByTestId("chat-first-hint-dismiss").click();
+    await expect(hint).toHaveCount(0);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(page.getByTestId("chat-composer")).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId("chat-first-hint"), "dismissed once, gone on the next visit").toHaveCount(0);
+  });
+
+  test("the first-visit line offers the tour, which opens the full set of panels", async ({ page }) => {
+    await page.goto(ROOM, { waitUntil: "domcontentloaded" });
+    await page.getByTestId("chat-first-hint").getByRole("button", { name: "Show me around" }).click();
+    await expect(page.getByTestId("chat-first-hint")).toHaveCount(0);
+    await expect(page.getByTestId("guided-tour")).toBeVisible();
+    for (const testId of ["left-rail", "artifact-panel", "copilot-panel"]) {
+      await expect(page.getByTestId(testId), `${testId} is open for the tour to point at`).toBeVisible();
+    }
+  });
+
+  test("a returning visitor and the full workspace never see the first-visit line", async ({ page }) => {
+    await openRoom(page); // openRoom marks the tour as seen, as a returning visitor's browser would
+    await expect(page.getByTestId("chat-composer")).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId("chat-first-hint")).toHaveCount(0);
+  });
+
   test("leaves the full workspace untouched behind ?layout=workspace", async ({ page }) => {
     await openRoom(page, "&layout=workspace");
 
@@ -89,6 +130,11 @@ test.describe("chat-first layout", () => {
     const workBox = (await work.boundingBox())!;
     expect(chatBox.x, "conversation sits left of the work surface").toBeLessThan(workBox.x);
     expect(workBox.width, "the work surface gets the larger share").toBeGreaterThan(chatBox.width);
+    // The reference set (design-dna rule 8) puts the conversation at 26-28% beside a canvas. Until
+    // 2026-11-29 an older !important panel rule held it at 350px (24%) and no assertion noticed.
+    const share = chatBox.width / 1440;
+    expect(share, `conversation keeps about 28% beside the work surface (was 24%), got ${(share * 100).toFixed(1)}%`).toBeGreaterThanOrEqual(0.26);
+    expect(share).toBeLessThanOrEqual(0.3);
     const order = await page.locator(".r-workspace > [data-testid]").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-testid")));
     expect(order, "DOM order matches what is on screen").toEqual(["copilot-panel", "work-surface"]);
     await expect(page.getByTestId("chat-composer"), "composer stays available beside the artifact").toBeVisible();
