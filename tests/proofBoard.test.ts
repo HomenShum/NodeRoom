@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error plain .mjs script with no type declarations
-import { boardRows, readPublicLanes, renderProofBoard, renderPublicLanes, wilson } from "../scripts/proof-board.mjs";
+import { boardOutputs, boardRows, galleryMisses, readPublicLanes, renderCaseGallery, renderProofBoard, renderPublicLanes, wilson } from "../scripts/proof-board.mjs";
 
 // Persona: a hiring manager or a benchmark author reads the README board and decides whether to
 // believe it. The board must show exactly what the release receipt says, and must never draw a
@@ -46,6 +46,36 @@ describe("README proof board", () => {
       expect(readFileSync(`docs/release/media/proof-board-${theme}.svg`, "utf8")).toBe(renderProofBoard(release, theme));
       expect(readFileSync(`docs/release/media/public-lanes-${theme}.svg`, "utf8")).toBe(renderPublicLanes(readPublicLanes(), theme));
     }
+    // Every generated image, the case galleries included, through the same list the writer uses.
+    const outputs = boardOutputs(release);
+    expect(outputs.map(([path]: string[]) => path)).toContain("docs/release/media/case-gallery-finqa-first50-light.svg");
+    for (const [path, fresh] of outputs) expect(readFileSync(path, "utf8"), path).toBe(fresh);
+  });
+
+  // Persona: a reader deciding whether to trust "43 of 50". They count the cells and read the misses.
+  // A gallery that hid a miss, or showed the reference in a different unit from the answer, would mislead them.
+  it("shows every case in the gallery and lists every miss, in the unit the agent answered in", () => {
+    const [lane] = readPublicLanes();
+    const misses = galleryMisses(lane);
+    const svg = renderCaseGallery(lane, "light");
+
+    expect(misses.map((m: { id: string }) => m.id)).toEqual(lane.results.filter((c: { correct: boolean }) => !c.correct).map((c: { id: string }) => c.id));
+    expect(misses).toHaveLength(lane.summary.cases - lane.summary.correct);
+    // One cell per case: filled for correct, outlined for missed. The header marker and the two legend swatches are extra.
+    expect(svg.match(/rx="3" fill="#D97757"/g)).toHaveLength(lane.summary.correct);
+    expect(svg.match(/rx="3" fill="none"/g)).toHaveLength(misses.length);
+    expect(svg).toContain("not the official metric");
+    // Stored as the ratio 0.06757; the agent said 8.61%. Shown side by side as percentages.
+    expect(misses[0]).toMatchObject({ id: "SYY/2006/page_71.pdf-1", reference: "6.76%", said: "8.61%" });
+    // A refusal is shown as the agent's words, not turned into a number.
+    expect(misses.find((m: { id: string }) => m.id === "PNC/2012/page_68.pdf-2")).toMatchObject({ reference: "-8.42%" });
+    expect(misses.find((m: { id: string }) => m.id === "PNC/2012/page_68.pdf-2")!.said).toMatch(/^Cannot be determined/);
+
+    // With no misses the gallery says so and draws no outlined cell.
+    const clean = { ...lane, summary: { ...lane.summary, correct: lane.summary.cases }, results: lane.results.map((c: object) => ({ ...c, correct: true })) };
+    expect(galleryMisses(clean)).toEqual([]);
+    expect(renderCaseGallery(clean, "dark")).toContain("No case was missed in this run.");
+    expect(renderCaseGallery(clean, "dark")).not.toContain('rx="3" fill="none"');
   });
 
   it("keeps exploration lanes visibly apart from the certified release", () => {

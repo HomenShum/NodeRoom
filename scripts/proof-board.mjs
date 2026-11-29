@@ -172,16 +172,77 @@ export function renderPublicLanes(receipts, theme) {
   return `${out.join("\n")}\n`;
 }
 
+const clip = (s, max) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
+
+/** One row per missed case, as the reader should see it: the reference and what the agent said, in the same unit. */
+export function galleryMisses(receipt) {
+  return receipt.results.filter((c) => !c.correct).map((c) => {
+    const said = String(c.answer).replace(/^ANSWER:\s*/i, "").replace(/-?\d+\.\d{3,}/g, (n) => Number(n).toFixed(2));
+    // FinQA stores a percentage as a ratio. When the question asks for a percentage, or the agent
+    // answered in percent, show the reference in percent so the two columns are in the same unit.
+    const reference = typeof c.gold === "number" && (/\d\s*%/.test(said) || /percent/i.test(c.question)) ? `${(c.gold * 100).toFixed(2)}%` : String(c.gold);
+    return { id: c.id, question: c.question, reference, said };
+  });
+}
+
+/** Every case in the run as one cell, then every miss in full. Nothing is picked by hand. */
+export function renderCaseGallery(receipt, theme) {
+  const t = THEMES[theme];
+  const W = 1280, X = 56, RIGHT = W - X, HEAD = 176, STRIP = 104, ROW = 40, FOOT = 92;
+  const misses = galleryMisses(receipt);
+  const cases = receipt.results;
+  const tableY = HEAD + STRIP;
+  const H = tableY + 40 + Math.max(1, misses.length) * ROW + FOOT;
+  const step = (RIGHT - X) / cases.length, cell = Math.min(18, step - 4);
+  const out = [];
+  out.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="cg-t cg-d">`);
+  out.push(`<title id="cg-t">${esc(receipt.title)}: every case</title><desc id="cg-d">${esc(`${receipt.summary.correct} of ${receipt.summary.cases} correct. Missed: ${misses.map((m) => `${m.id} (reference ${m.reference}, agent said ${clip(m.said, 60)})`).join("; ") || "none"}.`)}</desc>`);
+  out.push(`<rect width="${W}" height="${H}" rx="16" fill="${t.bg}"/><rect x="0.5" y="0.5" width="${W - 1}" height="${H - 1}" rx="16" fill="none" stroke="${t.line}"/>`);
+  out.push(`<rect x="${X}" y="46" width="10" height="10" rx="2" fill="none" stroke="${t.accent}" stroke-width="2"/>`);
+  out.push(`<text x="${X + 22}" y="56" font-family="${MONO}" font-size="15" letter-spacing="1.2" fill="${t.accentInk}">CASE GALLERY · UNOFFICIAL</text>`);
+  out.push(`<text x="${X}" y="104" font-family="${SANS}" font-size="36" font-weight="700" fill="${t.ink}">${esc(receipt.dataset.name)}: every case, and every miss</text>`);
+  out.push(`<text x="${X}" y="138" font-family="${SANS}" font-size="19" fill="${t.muted}">${esc(receipt.dataset.selection.replace(/^./, (c) => c.toUpperCase()))}. One cell per case; the misses are listed in full below.</text>`);
+  cases.forEach((c, i) => {
+    const x = X + i * step;
+    out.push(c.correct
+      ? `<rect x="${x.toFixed(1)}" y="${HEAD}" width="${cell}" height="${cell}" rx="3" fill="${t.accent}"/>`
+      : `<rect x="${(x + 1).toFixed(1)}" y="${HEAD + 1}" width="${cell - 2}" height="${cell - 2}" rx="3" fill="none" stroke="${t.ink}" stroke-width="2"/>`);
+  });
+  out.push(`<rect x="${X}" y="${HEAD + 40}" width="12" height="12" rx="2" fill="${t.accent}"/><text x="${X + 20}" y="${HEAD + 51}" font-family="${SANS}" font-size="15" fill="${t.muted}">correct, ${receipt.summary.correct}</text>`);
+  out.push(`<rect x="${X + 131}" y="${HEAD + 41}" width="10" height="10" rx="2" fill="none" stroke="${t.ink}" stroke-width="2"/><text x="${X + 150}" y="${HEAD + 51}" font-family="${SANS}" font-size="15" fill="${t.muted}">missed, ${misses.length}</text>`);
+  const COLS = [[X, "CASE"], [X + 236, "QUESTION"], [X + 770, "REFERENCE"], [X + 900, "AGENT SAID"]];
+  for (const [x, label] of COLS) out.push(`<text x="${x}" y="${tableY + 22}" font-family="${MONO}" font-size="13" letter-spacing="1" fill="${t.faint}">${label}</text>`);
+  if (!misses.length) out.push(`<text x="${X}" y="${tableY + 66}" font-family="${SANS}" font-size="16" fill="${t.muted}">No case was missed in this run.</text>`);
+  misses.forEach((m, i) => {
+    const y = tableY + 40 + i * ROW;
+    out.push(`<line x1="${X}" y1="${y}" x2="${RIGHT}" y2="${y}" stroke="${t.line}"/>`);
+    out.push(`<text x="${COLS[0][0]}" y="${y + 26}" font-family="${MONO}" font-size="14" fill="${t.muted}">${esc(clip(m.id.replace(/\/page_/, " p.").replace(/\.pdf/, ""), 24))}</text>`);
+    out.push(`<text x="${COLS[1][0]}" y="${y + 26}" font-family="${SANS}" font-size="15" fill="${t.ink}">${esc(clip(m.question, 72))}</text>`);
+    out.push(`<text x="${COLS[2][0]}" y="${y + 26}" font-family="${MONO}" font-size="14" fill="${t.ink}">${esc(clip(m.reference, 13))}</text>`);
+    out.push(`<text x="${COLS[3][0]}" y="${y + 26}" font-family="${MONO}" font-size="14" fill="${t.accentInk}">${esc(clip(m.said, 31))}</text>`);
+  });
+  const fy = tableY + 40 + Math.max(1, misses.length) * ROW;
+  out.push(`<line x1="${X}" y1="${fy}" x2="${RIGHT}" y2="${fy}" stroke="${t.line}"/>`);
+  out.push(`<text x="${X}" y="${fy + 38}" font-family="${SANS}" font-size="16" fill="${t.muted}">Scored by ${esc(receipt.scorer.name)}, ${receipt.scorer.official ? "the official metric" : "not the official metric"}. Questions: ${esc(receipt.dataset.name)}, ${esc(receipt.dataset.license)} license.</text>`);
+  out.push(`<text x="${X}" y="${fy + 64}" font-family="${MONO}" font-size="14" fill="${t.faint}">source: ${esc(receipt.path)}</text>`);
+  out.push(`</svg>`);
+  return `${out.join("\n")}\n`;
+}
+
+/** Every generated image and its fresh content. The writer, `--check` and the test all use this one list. */
+export function boardOutputs(release, lanes = readPublicLanes()) {
+  return Object.keys(THEMES).flatMap((theme) => [
+    [`docs/release/media/proof-board-${theme}.svg`, renderProofBoard(release, theme)],
+    [`docs/release/media/public-lanes-${theme}.svg`, renderPublicLanes(lanes, theme)],
+    ...lanes.map((lane) => [`docs/release/media/case-gallery-${lane.path.split("/").pop().replace(/\.json$/, "")}-${theme}.svg`, renderCaseGallery(lane, theme)]),
+  ]);
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const release = JSON.parse(readFileSync(resolve(RELEASE), "utf8"));
   const check = process.argv.includes("--check");
   let stale = 0;
-  const lanes = readPublicLanes();
-  const outputs = Object.keys(THEMES).flatMap((theme) => [
-    [`docs/release/media/proof-board-${theme}.svg`, renderProofBoard(release, theme)],
-    [`docs/release/media/public-lanes-${theme}.svg`, renderPublicLanes(lanes, theme)],
-  ]);
-  for (const [relative, fresh] of outputs) {
+  for (const [relative, fresh] of boardOutputs(release)) {
     const path = resolve(relative);
     if (check) {
       let onDisk = "";

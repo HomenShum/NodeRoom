@@ -1,5 +1,17 @@
 # Proof board (scripts/proof-board.mjs)
 
+## 2026-11-29 — Add a case gallery for each exploration lane
+
+Draw one image per exploration receipt: a cell for every case in the run, then
+every missed case in full with its question, the reference answer and what the
+agent said, both in the same unit. Nothing is picked by hand. The README shows
+the FinQA gallery under the exploration board. The certified lanes have no
+gallery: their per-task files are not kept in this repository.
+
+**Commit**: this commit. **Author**: Claude Code session for Homen Shum.
+
+**Evidence**: `tests/proofBoard.test.ts`, `node scripts/proof-board.mjs --check`
+
 ## 2026-11-29 — Add an exploration-lanes board and show both boards on the README
 
 Add a second image, titled "Exploration lanes, unofficial", drawn from receipts in
