@@ -3312,3 +3312,10 @@ body.nr-honesty-on [data-evidence-class="unsourced"]     { background-color: col
 .r-nodebook-empty { margin: auto; max-width: 380px; padding: 40px 24px; text-align: center; color: var(--text-muted); display: grid; gap: 8px; }
 .r-nodebook-empty strong { color: var(--text-primary); font-size: 14px; }
 .r-nodebook-empty p { margin: 0; font-size: 12.5px; line-height: 1.55; }
+
+/* Chat layout (RoomShell data-layout="chat"): the thread carries agent progress, so the status
+   rail and the floating graph tab rest. Both stay reachable: Open Graph in the command palette,
+   and the full rail returns with the workspace layout. */
+.r-app[data-layout="chat"] .r-shell-bottom { display: none; }
+/* The graph tab sets display inline, so hiding it here needs the override. */
+.r-app[data-layout="chat"] [data-testid="live-graph-rail-toggle"] { display: none !important; }
