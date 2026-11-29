@@ -234,7 +234,7 @@ export function RoomShell({ roomId, me, onLeave, onSignOut, proof }: { roomId: s
   // into settings there, so it can't rely on a top-bar toggle to open). Mid keeps it as a summoned
   // overlay (Room button); compact keeps it closed. Copilot follows the prior non-compact default.
   // Chat layout: the conversation is the primary column and the work surface opens beside it on
-  // demand. Compact screens are already chat-only, so the preference only takes effect above 980px.
+  // demand. It applies above 980px only; compact screens keep their own single-pane rule.
   const [shellLayout, setShellLayout] = useState<ShellLayout>(() => readShellLayout());
   const chatLayout = shellLayout === "chat" && !isCompact;
   const [show, setShow] = useState(() => initialPanels(shellLayout, { isCompact, isMid }));
@@ -339,6 +339,8 @@ export function RoomShell({ roomId, me, onLeave, onSignOut, proof }: { roomId: s
     setCopilotTab("public");
     setShow((s) => {
       if (isCompact) return { left: false, stage: false, copilot: true };
+      // Chat layout: the conversation is already on screen; jumping to it must not open the work surface.
+      if (chatLayout) return { ...s, copilot: true };
       return { ...s, stage: true, copilot: true };
     });
   };
@@ -459,7 +461,8 @@ export function RoomShell({ roomId, me, onLeave, onSignOut, proof }: { roomId: s
     const targetArtifactId = target?.artifactId ?? id;
     const hasMatchMedia = typeof window !== "undefined" && typeof window.matchMedia === "function";
     const compactNow = hasMatchMedia && window.matchMedia("(max-width: 980px)").matches;
-    setShow((s) => compactNow ? { ...s, left: false, stage: true, copilot: false } : { ...s, stage: true });
+    const midNow = hasMatchMedia && window.matchMedia("(min-width: 981px) and (max-width: 1199px)").matches;
+    setShow((s) => compactNow ? { ...s, left: false, stage: true, copilot: false } : { ...s, stage: true, left: chatLayout && midNow ? false : s.left });
     const canSplitNow = hasMatchMedia && window.matchMedia("(min-width: 1200px)").matches;
     if (opts?.split && canSplitNow && targetArtifactId !== artId) {
       setSideArtId(targetArtifactId);
@@ -567,15 +570,21 @@ export function RoomShell({ roomId, me, onLeave, onSignOut, proof }: { roomId: s
   const toggleChatLayout = () => {
     const next: ShellLayout = shellLayout === "chat" ? "workspace" : "chat";
     persistShellLayout(next);
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has("layout")) { url.searchParams.delete("layout"); window.history.replaceState(window.history.state, "", url); }
+    } catch { /* ignore */ }
     setShellLayout(next);
     setShow(initialPanels(next, { isCompact, isMid }));
     if (next === "chat") { setWalkDockOpen(false); setTourOpen(false); }
   };
-  const toggleWorkSurface = () => setShow((s) => ({ ...s, stage: !s.stage }));
+  // 981-1199px has room for the conversation plus one side panel, so the binder and the work
+  // surface take turns there. From 1200px up all three fit.
+  const toggleWorkSurface = () => setShow((s) => ({ ...s, stage: !s.stage, left: isMid && !s.stage ? false : s.left }));
   const toggleBinder = () => {
     setShow((s) => {
       // Chat layout: the binder is plain navigation and must not pull the work surface open with it.
-      if (chatLayout) return { ...s, left: !s.left };
+      if (chatLayout) return { ...s, left: !s.left, stage: isMid && !s.left ? false : s.stage };
       // Mobile: the binder replaces the chat pane. Desktop + Room-button band (981-1199): just toggle
       // the binder — at 981-1199 it floats as an overlay (styles.css), so Copilot is never displaced.
       if (isCompact) {
@@ -710,7 +719,7 @@ export function RoomShell({ roomId, me, onLeave, onSignOut, proof }: { roomId: s
   const workSurface = (chatLayout ? show.stage : (!isCompact || show.stage)) && (
     <Artifact roomId={roomId} me={me} proof={proof} artId={curArt?.id ?? artId} onArt={selectArtifact} sideArtId={sideArtId} onSideArtChange={setSideArtId} onOpenChat={openSidebarChat} style={{ flex: layout.stage }} />
   );
-  const copilot = show.copilot && (
+  const copilot = (chatLayout || show.copilot) && (
     <CopilotPanel
       roomId={roomId}
       me={me}
@@ -849,7 +858,7 @@ export function RoomShell({ roomId, me, onLeave, onSignOut, proof }: { roomId: s
         focusEnabled={focusMode.enabled}
         chatLayoutEnabled={chatLayout}
         onToggleChatLayout={isCompact ? undefined : toggleChatLayout}
-        panelToggles={isCompact || isMid ? null : panelToggles}
+        panelToggles={isCompact || isMid || chatLayout ? null : panelToggles}
         onAccent={setAccent}
         onBackgroundGlow={setBackgroundGlow}
         onReplayPace={setReplayPace}
@@ -1044,7 +1053,7 @@ function RoomTweaksPanel({
   canAutoAllow: boolean;
   focusEnabled: boolean;
   chatLayoutEnabled: boolean;
-  /** Absent on compact screens, which are already chat-only. */
+  /** Absent on compact screens, where the chat layout does not apply. */
   onToggleChatLayout?: () => void;
   panelToggles: ReactNode;
   onAccent: (accent: AccentKey) => void;

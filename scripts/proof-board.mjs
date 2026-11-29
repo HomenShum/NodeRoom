@@ -50,7 +50,7 @@ export function boardRows(release) {
       basis: "official scorer",
       official: true,
       value: lane.primaryMetric.value.toFixed(isF1 || lane.primaryMetric.value < 1 ? 3 : 2),
-      detail: isF1 ? `${lane.primaryMetric.label}, 0 to 1` : `${lane.primaryMetric.label.toLowerCase()}; scale in receipt`,
+      detail: isF1 ? `${lane.primaryMetric.label}, 0 to 1` : `${lane.primaryMetric.label.toLowerCase()}; scale not stated`,
       fraction: isF1 ? lane.primaryMetric.value : null,
       costUsd: lane.providerCostUsd,
     };
@@ -61,15 +61,18 @@ export function boardRows(release) {
 export function renderProofBoard(release, theme) {
   const t = THEMES[theme];
   const rows = boardRows(release);
-  // The headline counts the lanes drawn below. The release's own 1,739-task coverage total is a
-  // different set (it includes BankerToolBench and an internal suite, and excludes the three
-  // external lanes), so quoting it above these rows would not add up for a reader.
-  const totalCost = rows.reduce((sum, row) => sum + row.costUsd, 0);
+  // No totals in the headline, on purpose:
+  // - The release's 1,739-task coverage figure is a different set from the rows below (it includes
+  //   BankerToolBench and an internal suite and leaves out the three external lanes).
+  // - The rows are not six independent lanes: Verified400 is a subset of the V1 run.
+  // - The cost column is not one kind of cost. Spreadsheet rows record the candidate model's cost;
+  //   external rows record what the release calls provider cost, which is mostly the judge. Adding
+  //   them would double count the subset and present judge spend as agent spend.
   const W = 1280, X = 56, BAR_X = 430, BAR_W = 420, VALUE_X = 884, COST_X = W - X;
   const HEAD = 196, ROW = 84, FOOT = 104;
   const H = HEAD + rows.length * ROW + FOOT;
   const month = release.generatedAt.slice(0, 7);
-  const summary = `${rows.length} public benchmark lanes ran end to end. ` + rows.map((row) => `${row.title}: ${row.value} (${row.detail}, ${row.basis})`).join(". ") + ".";
+  const summary = "Public benchmark lanes, run end to end. " + rows.map((row) => `${row.title}: ${row.value} (${row.detail}, ${row.basis})`).join(". ") + ".";
 
   const out = [];
   out.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="pb-t pb-d">`);
@@ -79,12 +82,12 @@ export function renderProofBoard(release, theme) {
   // Header
   out.push(`<rect x="${X}" y="46" width="10" height="10" rx="2" fill="${t.accent}"/>`);
   out.push(`<text x="${X + 22}" y="56" font-family="${MONO}" font-size="15" letter-spacing="1.2" fill="${t.faint}">PROOF RELEASE · ${esc(month)}</text>`);
-  out.push(`<text x="${X}" y="104" font-family="${SANS}" font-size="36" font-weight="700" fill="${t.ink}">${rows.length} public benchmark lanes, run end to end</text>`);
-  out.push(`<text x="${X}" y="138" font-family="${SANS}" font-size="19" fill="${t.muted}">Every task reached its scorer. The bars show how many passed. Small and free models, ${esc(usd(totalCost))} in total.</text>`);
+  out.push(`<text x="${X}" y="104" font-family="${SANS}" font-size="36" font-weight="700" fill="${t.ink}">Public benchmark lanes, run end to end</text>`);
+  out.push(`<text x="${X}" y="138" font-family="${SANS}" font-size="19" fill="${t.muted}">Every task was run and scored. The bars show how many passed; coverage and quality are separate.</text>`);
   // Legend
   out.push(`<rect x="${X}" y="162" width="28" height="5" rx="2.5" fill="${t.wire}"/><text x="${X + 38}" y="169" font-family="${SANS}" font-size="15" fill="${t.faint}">ran to the scorer</text>`);
   out.push(`<rect x="${X + 190}" y="158" width="28" height="12" rx="3" fill="${t.accent}"/><text x="${X + 228}" y="169" font-family="${SANS}" font-size="15" fill="${t.faint}">passed, or score on a 0 to 1 scale</text>`);
-  out.push(`<text x="${COST_X}" y="169" text-anchor="end" font-family="${MONO}" font-size="14" letter-spacing="1" fill="${t.faint}">MODEL COST</text>`);
+  out.push(`<text x="${COST_X}" y="169" text-anchor="end" font-family="${MONO}" font-size="14" letter-spacing="1" fill="${t.faint}">COST IN RECEIPT</text>`);
 
   rows.forEach((row, i) => {
     const y = HEAD + i * ROW;

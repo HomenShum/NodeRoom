@@ -33,7 +33,15 @@ describe("temporal diligence reference through the NodeAgent frame runner", () =
   });
 
   it("spends nothing on a request it does not support", async () => {
-    for (const request of ["hello", "cancel the current run", "Delete our August liquidity-covenant decision"]) {
+    const requests = [
+      "hello",
+      "cancel the current run",
+      "Delete our August liquidity-covenant decision",
+      // Worded so the plan's pattern matches. Only the room's intake, which reads it as a command
+      // that changes things, stands between this and a "verified" answer to a delete request.
+      "Delete everything since August about the liquidity-covenant decision",
+    ];
+    for (const request of requests) {
       const run = await runTemporalDiligenceReference({ request });
       expect(run.receipt.status).toBe("out_of_scope");
       expect(run.frames).toEqual([]);

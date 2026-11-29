@@ -119,15 +119,18 @@ export async function runTemporalDiligenceReference(opts: TemporalDiligenceOptio
   // L0: classify the message with the room's existing intake seam, then plan. No frame runs for an
   // unsupported request, so "I can't answer that" costs zero tool and model calls.
   const intake = classifyIntakeMessage(request);
-  const plan = planReference(request);
+  // This reference only reads. Anything the room's intake classifies as changing something (a
+  // command, a steer, a cancel) is refused before planning, even when its wording fits the plan.
+  const plan = planReference(intake.mutating ? "" : request);
   const frames: FrameSummary[] = [];
   const observed: AgentTraceEvent[] = [];
 
   if (plan.route === "domain") {
     const rt = inMemoryRoomTools();
     const tools = referenceTools(plan, scope, read);
-    // L1 owns the outcome. It either runs the reads itself (direct) or delegates one read per L2
-    // worker frame; each worker is allowlisted to exactly one tool and returns its own receipt.
+    // L1 is this function: it owns the outcome. In "direct" mode it runs one frame that holds both
+    // tools. In "workers" mode it runs no frame of its own; it starts one L2 frame per read, each
+    // allowlisted to exactly one tool, and `parentFrameId` is only the label that ties them to this run.
     const frameSpecs = mode === "direct"
       ? [{ frame: referenceFrame(L1_FRAME_ID, request, [...plan.tools]), calls: plan.tools }]
       : plan.tools.map((tool) => ({ frame: referenceFrame(`${L1_FRAME_ID}/${tool}`, request, [tool], L1_FRAME_ID), calls: [tool] }));

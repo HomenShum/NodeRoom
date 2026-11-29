@@ -34,6 +34,10 @@ describe("README proof board", () => {
     const svg = renderProofBoard(release, "light") as string;
     expect(svg).toContain("proxy judge, not official");
     expect(svg).toContain("Coverage is not quality.");
+    // No summed cost and no lane count: the rows mix candidate and judge cost, and one lane is a subset of another.
+    expect(svg).not.toMatch(/in total|\d+ public benchmark lanes/);
+    expect(svg).toContain("scale not stated");
+    expect(svg).not.toContain("scale in receipt"); // the receipts carry no scale field
     expect(svg).not.toMatch(/<animate|@keyframes|transition/); // a trust surface carries no motion
   });
 

@@ -37,7 +37,7 @@ export function persistShellLayout(
   try { storage?.setItem(SHELL_LAYOUT_PREF_KEY, layout); } catch { /* ignore */ }
 }
 
-/** Panels a room opens with in each layout. Compact screens are already chat-only, so they keep their own rule. */
+/** Panels a room opens with in each layout. The chat layout applies above 980px; compact screens keep their own single-pane rule. */
 export function initialPanels(layout: ShellLayout, viewport: { isCompact: boolean; isMid: boolean }): { left: boolean; stage: boolean; copilot: boolean } {
   if (layout === "chat" && !viewport.isCompact) return { left: false, stage: false, copilot: true };
   return { left: !viewport.isCompact && !viewport.isMid, stage: true, copilot: !viewport.isCompact };

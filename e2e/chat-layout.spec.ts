@@ -134,7 +134,78 @@ test.describe("chat-first layout", () => {
   });
 });
 
+// Each scenario below reproduces a defect an independent review found in the first version.
+test.describe("chat-first layout: the conversation can never be lost", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("Room controls offers no way to hide the conversation, and names each control once", async ({ page }) => {
+    await openRoom(page, "&layout=chat");
+    await page.getByTestId("room-settings-btn").click();
+    await expect(page.getByTestId("chat-layout-switch")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Toggle Copilot panel" }), "hiding the conversation would leave a blank page").toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Toggle Room Binder panel" }), "one binder toggle, not two with the same name").toHaveCount(1);
+  });
+
+  test("pressing / focuses the composer without opening the work surface", async ({ page }) => {
+    await openRoom(page, "&layout=chat");
+    await page.locator("body").press("/");
+    await expect(page.getByTestId("chat-composer")).toBeFocused();
+    await expect(page.getByTestId("artifact-panel")).toBeHidden();
+    expect((await page.getByTestId("copilot-panel").boundingBox())!.width, "the conversation keeps its reading width").toBeGreaterThanOrEqual(600);
+  });
+
+  test("switching the layout off wins over a ?layout=chat link on the next reload", async ({ page }) => {
+    await openRoom(page, "&layout=chat");
+    await page.getByTestId("room-settings-btn").click();
+    await page.getByTestId("chat-layout-switch").click();
+    await expect(page.locator(".r-app")).toHaveAttribute("data-layout", "workspace");
+    expect(new URL(page.url()).searchParams.has("layout"), "the link parameter is dropped with the switch").toBe(false);
+
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(page.locator(".r-app")).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator(".r-app")).toHaveAttribute("data-layout", "workspace");
+  });
+
+  test("a room opened narrow and then widened still shows the conversation", async ({ page }) => {
+    await page.setViewportSize({ width: 960, height: 800 });
+    await openRoom(page, "&layout=chat");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    // The shell reads the viewport when it renders; opening Room controls is an ordinary re-render.
+    await page.getByTestId("room-settings-btn").click();
+    await page.getByTestId("room-settings-btn").click();
+    await expect(page.locator(".r-app")).toHaveAttribute("data-layout", "chat");
+    await expect(page.getByTestId("copilot-panel")).toBeVisible();
+    await expect(page.getByTestId("chat-composer")).toBeVisible();
+  });
+});
+
 test.describe("chat-first layout across widths", () => {
+  test("at 1100px the binder and the work surface take turns and never cover the composer", async ({ page }) => {
+    await page.setViewportSize({ width: 1100, height: 800 });
+    await openRoom(page, "&layout=chat");
+    const composerIsReachable = () => page.evaluate(() => {
+      const composer = document.querySelector('[data-testid="chat-composer"]')!;
+      const box = composer.getBoundingClientRect();
+      return [0.1, 0.5, 0.9].every((share) => {
+        const hit = document.elementFromPoint(box.left + box.width * share, box.top + box.height / 2);
+        return !!hit && !!hit.closest('[data-testid="copilot-panel"]');
+      });
+    });
+
+    await page.getByRole("button", { name: "Toggle Work Surface panel" }).click();
+    await expect(page.getByTestId("artifact-panel")).toBeVisible();
+    await page.getByRole("button", { name: "Toggle Room Binder panel" }).click();
+    await expect(page.getByTestId("left-rail")).toBeVisible();
+    await expect(page.getByTestId("artifact-panel"), "opening the binder closes the work surface at this width").toBeHidden();
+    expect(await composerIsReachable(), "binder open: every part of the composer is clickable").toBe(true);
+
+    await page.getByTestId("left-rail").getByText("Company research").first().click();
+    await expect(page.getByTestId("artifact-panel")).toBeVisible();
+    await expect(page.getByTestId("left-rail"), "picking a file closes the binder at this width").toBeHidden();
+    expect(await composerIsReachable(), "work surface open: every part of the composer is clickable").toBe(true);
+    await expectNoHorizontalOverflow(page, "chat layout at 1100 after binder and file");
+  });
+
   test("holds at the 1100px band without overflow", async ({ page }) => {
     await page.setViewportSize({ width: 1100, height: 800 });
     await openRoom(page, "&layout=chat");
@@ -145,7 +216,7 @@ test.describe("chat-first layout across widths", () => {
     await expectNoHorizontalOverflow(page, "chat layout at 1100 with work surface");
   });
 
-  test("does nothing on a compact screen, which is already chat-only", async ({ page }) => {
+  test("does not apply at 980px or below, where the shell keeps its own single-pane rule", async ({ page }) => {
     await page.setViewportSize({ width: 900, height: 800 });
     await openRoom(page, "&layout=chat");
     await expect(page.locator(".r-app")).toHaveAttribute("data-layout", "workspace");
