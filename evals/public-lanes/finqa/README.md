@@ -31,8 +31,8 @@ npx --no-install tsx evals/public-lanes/finqa/run.ts --data <path>/test.json \
 node scripts/proof-board.mjs                                                 # redraw the board
 ```
 
-The runner shells out to a local launcher that wraps `codex exec`; pass `--launcher` to point at
-yours. It reads no provider key.
+The runner shells out to a local launcher that wraps `codex exec`; pass `--launcher` (or set
+`FINQA_CODEX_LAUNCHER`) to point at yours; there is no default. It reads no provider key.
 
 ## Limits
 

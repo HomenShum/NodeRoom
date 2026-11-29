@@ -36,7 +36,8 @@ const arg = (name: string, fallback?: string) => {
 };
 const MODEL = arg("model", "gpt-6.1-terra")!;
 const EFFORT = arg("effort", "medium")!;
-const LAUNCHER = arg("launcher", "C:/Users/hshum/.agent-autoloop-pf/pf-codex-edit.mjs")!;
+// No default: the launcher is a script on the machine of whoever runs this, wrapping codex exec.
+const LAUNCHER = arg("launcher", process.env.FINQA_CODEX_LAUNCHER ?? "")!;
 const CALL_TIMEOUT_MS = 180_000;
 const MAX_STEPS = 8;
 
@@ -79,6 +80,7 @@ export function calculate(expression: string): number {
 }
 
 function invokeCli(prompt: string): Promise<{ text: string; ms: number }> {
+  if (!LAUNCHER) throw new Error("Pass --launcher <script that wraps codex exec> or set FINQA_CODEX_LAUNCHER.");
   const dir = mkdtempSync(join(tmpdir(), "finqa-"));
   const outFile = join(dir, "out.txt");
   const started = Date.now();
