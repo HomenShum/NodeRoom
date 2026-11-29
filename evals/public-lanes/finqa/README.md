@@ -34,6 +34,59 @@ node scripts/proof-board.mjs                                                 # r
 The runner shells out to a local launcher that wraps `codex exec`; pass `--launcher` (or set
 `FINQA_CODEX_LAUNCHER`) to point at yours; there is no default. It reads no provider key.
 
+## Letting the agent improve its own instructions
+
+`improve.ts` lets the agent rewrite the instructions it runs under, and keeps a rewrite only if it
+holds up on questions the rewrite never saw.
+
+Someone maintaining this agent wants fewer wrong answers. The obvious loop (show the agent its
+failures, let it rewrite its instructions, re-run the same questions) reports an improvement
+almost every time, because the new instructions fit the questions they were written from. So each
+generation here works on three separate sets of questions:
+
+1. The agent runs on a **development** set and its failures are collected.
+2. The same model proposes revised instructions from those failures.
+3. A fixed check refuses the proposal if it changes the reply format, is too long, or mentions a
+   failed case's company, page, question or reference answer.
+4. The proposal runs on a **validation** set it never saw, paired case by case against the current
+   instructions. It is kept only if it wins by at least two questions and by more than the same
+   instructions differ from themselves when run twice (the noise floor, measured each run).
+5. At the end the first and last instructions both run once on an untouched **test** set. A kept
+   proposal is adopted (written to `champion.json`, which `run.ts` then uses) only if it is no
+   worse there.
+
+```bash
+npx --no-install tsx evals/public-lanes/finqa/improve.ts --data <path>/test.json \
+  --out docs/eval/public-lanes/finqa-improvement-ledger.json --launcher <codex wrapper> \
+  --generations 2 --dev 0:50 --val 50:110 --test 110:190 --concurrency 5
+```
+
+### First run, 2026-11-29
+
+Ledger: [`docs/eval/public-lanes/finqa-improvement-ledger.json`](../../../docs/eval/public-lanes/finqa-improvement-ledger.json).
+
+| | Result |
+| --- | --- |
+| Noise floor | 0 of 60 validation answers changed between two identical runs |
+| Generation 1 proposal | 45 of 60 against 44 of 60: one question gained, none lost. **Not kept** (needs two). |
+| Generation 2 proposal | 45 of 60 against 44 of 60: one question gained, none lost. **Not kept.** |
+| Outcome | No change adopted. The hand-written instructions stay in force. |
+| Hand-written instructions on all 190 questions | 152 correct (80%): 43 of 50, 44 of 60, 65 of 80 |
+
+What this shows: the loop runs end to end and the gate holds. Two rewrites that each looked like
+an improvement on paper (longer, more careful instructions about periods, units and signs) were
+each worth one question out of 60, and a different question each time. That is not enough to tell
+from luck, so nothing changed. It does not show that the instructions cannot be improved.
+
+The threshold of two was set before the run and was not changed after seeing the result.
+
+One thing to watch, visible in the ledger: the first proposal taught "for a high and a low, use
+(high - low) / low". It learned that from a development question whose reference answer is itself
+doubtful (see Limits). The validation gate is what stops such a habit from being adopted on the
+strength of the questions that taught it.
+
+About 1,070 model calls, 25 minutes, no API charge.
+
 ## Limits
 
 - **Not the official metric.** FinQA's own metric executes the model's reasoning program. This
@@ -43,3 +96,15 @@ The runner shells out to a local launcher that wraps `codex exec`; pass `--launc
   a sanity check that the harness and tools work, not as evidence of capability.
 - **One run of 50.** The 95% interval is wide (see the board). No repeat runs, no variance estimate.
 - **Token use is not recorded**, because the model is reached through a subscription CLI.
+- **Some reference answers are wrong, so some "misses" are not agent mistakes.** Checked by reading
+  the dataset's own solution program for each of the seven misses in the first 50:
+  - `SYY/2006/page_71.pdf-1` asks for the change from 2005 to 2006. The reference computes 2004 to
+    2005 (`(92710000 - 86842000) / 86842000` = 6.76%). The agent's 8.61% is the 2005 to 2006 figure.
+  - `PNC/2012/page_68.pdf-2` asks for the change from 2008 to 2009. The reference uses the 2011 and
+    2012 balances, the only ones in the excerpt. The agent answered that it cannot be determined.
+  - `AMT/2016/page_49.pdf-1` asks about a 2015 quarter, "from the highest to the lowest". The
+    reference uses the 2016 row and reports a positive change.
+  - The other four were not resolved either way.
+
+  So 43 of 50 is a floor under this scorer, and a loop that tunes the agent against these
+  references can be rewarded for copying their mistakes. `improve.ts` exists with that in mind.

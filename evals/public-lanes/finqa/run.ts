@@ -11,7 +11,7 @@
  */
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { z } from "zod";
@@ -22,7 +22,7 @@ import { inMemoryRoomTools } from "../../../examples/temporal-diligence-referenc
 // @ts-expect-error plain .mjs module without type declarations
 import { scoreAnswer } from "./score.mjs";
 
-interface FinqaCase {
+export interface FinqaCase {
   id: string;
   pre_text: string[];
   post_text: string[];
@@ -41,7 +41,8 @@ const LAUNCHER = arg("launcher", process.env.FINQA_CODEX_LAUNCHER ?? "")!;
 const CALL_TIMEOUT_MS = 180_000;
 const MAX_STEPS = 8;
 
-const SYSTEM = [
+/** Generation 0: the instructions as first written by hand. improve.ts starts from these. */
+export const BASE_SYSTEM = [
   "You are a financial analyst answering one question about an excerpt from a company's annual report.",
   "You have two tools. read_filing_excerpt returns the text and table you must use. calculate does arithmetic.",
   "Read the excerpt before answering. Use only numbers that appear in it.",
@@ -50,6 +51,14 @@ const SYSTEM = [
   '{"final":"ANSWER: <the number>"}',
   "In the final answer give the number unrounded, to at least four significant digits. Write a percentage with a % sign. Answer yes or no for a yes/no question. Do not run any command.",
 ].join("\n");
+
+/** The instructions in force: the adopted champion from improve.ts if one exists, else generation 0. */
+export const CHAMPION_PATH = "evals/public-lanes/finqa/champion.json";
+export function activeSystem(): { generation: number; system: string } {
+  if (!existsSync(resolve(CHAMPION_PATH))) return { generation: 0, system: BASE_SYSTEM };
+  const champion = JSON.parse(readFileSync(resolve(CHAMPION_PATH), "utf8")) as { generation: number; system: string };
+  return { generation: champion.generation, system: champion.system };
+}
 
 /** Arithmetic only: numbers, + - * / ^, parentheses, unary minus. No names, no calls, no eval. */
 export function calculate(expression: string): number {
@@ -79,7 +88,7 @@ export function calculate(expression: string): number {
   return value;
 }
 
-function invokeCli(prompt: string): Promise<{ text: string; ms: number }> {
+export function invokeCli(prompt: string): Promise<{ text: string; ms: number }> {
   if (!LAUNCHER) throw new Error("Pass --launcher <script that wraps codex exec> or set FINQA_CODEX_LAUNCHER.");
   const dir = mkdtempSync(join(tmpdir(), "finqa-"));
   const outFile = join(dir, "out.txt");
@@ -126,7 +135,7 @@ function cliModel(stats: { calls: number; ms: number; parseErrors: number }): Ag
   };
 }
 
-async function runCase(item: FinqaCase) {
+export async function runCase(item: FinqaCase, system: string = activeSystem().system) {
   const stats = { calls: 0, ms: 0, parseErrors: 0 };
   const tools: AgentTool[] = [
     { name: "read_filing_excerpt", description: "Return the report text and table for this question.", schema: z.object({}).strict(),
@@ -142,7 +151,7 @@ async function runCase(item: FinqaCase) {
   };
   const started = Date.now();
   try {
-    const receipt = await runReasoningFrame({ rt: inMemoryRoomTools(), frame, tools, model: cliModel(stats), maxSteps: MAX_STEPS, includeRoomContext: false, systemPrompt: SYSTEM });
+    const receipt = await runReasoningFrame({ rt: inMemoryRoomTools(), frame, tools, model: cliModel(stats), maxSteps: MAX_STEPS, includeRoomContext: false, systemPrompt: system });
     const readExcerpt = receipt.agentResult.trace.some((event) => event.tool === "read_filing_excerpt" && (event.result as { status?: string })?.status === "found");
     const verdict = scoreAnswer(receipt.agentResult.finalText, item.qa.exe_ans, item.qa.answer ?? "", 0.01) as { correct: boolean; reason: string };
     const strict = scoreAnswer(receipt.agentResult.finalText, item.qa.exe_ans, item.qa.answer ?? "", 0.001) as { correct: boolean };
@@ -158,6 +167,22 @@ async function runCase(item: FinqaCase) {
   }
 }
 
+export type CaseResult = Awaited<ReturnType<typeof runCase>>;
+
+/** Run cases through a fixed-size pool, in order. `onProgress` gets the finished results so far. */
+export async function runCases(cases: FinqaCase[], system: string, concurrency: number, onProgress?: (done: CaseResult[]) => void): Promise<CaseResult[]> {
+  const results: CaseResult[] = new Array(cases.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(concurrency, 8)) }, async () => {
+    while (next < cases.length) {
+      const index = next++;
+      results[index] = await runCase(cases[index], system);
+      onProgress?.(results.filter(Boolean));
+    }
+  }));
+  return results;
+}
+
 if (process.argv[1]?.replace(/\\/g, "/").endsWith("evals/public-lanes/finqa/run.ts")) {
   const dataPath = resolve(arg("data")!);
   const outPath = resolve(arg("out")!);
@@ -166,16 +191,8 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("evals/public-lanes/finqa/run.
   const raw = readFileSync(dataPath);
   const cases = (JSON.parse(raw.toString("utf8")) as FinqaCase[]).slice(0, limit); // file order, no selection
   const startedAt = new Date().toISOString();
-  const results: Awaited<ReturnType<typeof runCase>>[] = new Array(cases.length);
-  let next = 0;
-  await Promise.all(Array.from({ length: concurrency }, async () => {
-    while (next < cases.length) {
-      const index = next++;
-      results[index] = await runCase(cases[index]);
-      const done = results.filter(Boolean);
-      process.stdout.write(`\r${done.length}/${cases.length} done, ${done.filter((r) => r.correct).length} correct `);
-    }
-  }));
+  const active = activeSystem();
+  const results = await runCases(cases, active.system, concurrency, (done) => process.stdout.write(`\r${done.length}/${cases.length} done, ${done.filter((r) => r.correct).length} correct `));
   const correct = results.filter((r) => r.correct).length;
   const receipt = {
     schema: "noderoom.public-lane-receipt.v1",
@@ -183,6 +200,7 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("evals/public-lanes/finqa/run.
     title: "FinQA (public test, first 50)",
     dataset: { name: "FinQA", source: "https://github.com/czyssrs/FinQA", commit: "0f16e2867befa6840783e58be38c9efb9229d742", file: "dataset/test.json", sha256: createHash("sha256").update(raw).digest("hex"), license: "MIT", casesInFile: 1147, selection: `first ${cases.length} cases in file order` },
     harness: "NodeAgent runReasoningFrame, one frame per case, tools: read_filing_excerpt, calculate",
+    instructionsGeneration: active.generation,
     model: { name: MODEL, effort: EFFORT, route: "codex exec through a signed-in subscription CLI, read-only sandbox", apiCostUsd: 0, tokensRecorded: false },
     scorer: { name: "numeric match on the stated final answer", official: false, tolerance: 0.01, strictTolerance: 0.001, note: "Not FinQA's execution accuracy. An answer counts only if the agent was observed reading the excerpt." },
     caveats: ["FinQA dates from 2021 and is widely used in training; treat the score as a sanity check, not a leaderboard result.", "The excerpt is handed to the agent by a tool, so retrieval is not tested.", "One run, no repeats: no variance estimate."],
