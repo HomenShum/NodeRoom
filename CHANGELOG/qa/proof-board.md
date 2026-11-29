@@ -1,5 +1,17 @@
 # Proof board (scripts/proof-board.mjs)
 
+## 2026-11-29 — Mark the lanes that scored a baseline, not an agent run
+
+The board showed FinAuditing, MBABench and Finch as plain "official scorer"
+rows. Their own output manifests under `docs/eval/proofloop-official-outputs/`
+say the scored outputs were a baseline with no agent. The board now reads that
+through each score receipt and marks the three rows, the subtitle and the
+footer. The README sentence under the board says the same.
+
+**Commit**: this commit. **Author**: Claude Code session for Homen Shum.
+
+**Evidence**: `tests/proofBoard.test.ts`, `node scripts/proof-board.mjs --check`
+
 ## 2026-11-29 — Add a case gallery for each exploration lane
 
 Draw one image per exploration receipt: a cell for every case in the run, then

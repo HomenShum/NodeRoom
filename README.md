@@ -52,10 +52,10 @@ npm install && npm run dev      # then open /?mode=memory and click "Try sample 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/release/media/proof-board-dark.svg">
-  <img src="docs/release/media/proof-board-light.svg" alt="Results board for the certified proof release: one row per public benchmark lane, showing how many tasks ran and how many passed. The table under Proof Release below carries the same numbers with receipts." width="100%">
+  <img src="docs/release/media/proof-board-light.svg" alt="Results board for the certified proof release: one row per public benchmark lane, showing how many tasks ran and how many passed; three lanes are marked as baseline outputs with no agent run. The table under Proof Release below carries the same numbers with receipts." width="100%">
 </picture>
 
-<sub>Drawn by `node scripts/proof-board.mjs` from [`docs/release/noderoom-proof-release.json`](docs/release/noderoom-proof-release.json), the same receipt as the table below. A bar appears only where the scale is known; nothing is summed across lanes.</sub>
+<sub>Drawn by `node scripts/proof-board.mjs` from [`docs/release/noderoom-proof-release.json`](docs/release/noderoom-proof-release.json), the same receipt as the table below. A bar appears only where the scale is known; nothing is summed across lanes. **Three of the six lanes (FinAuditing, MBABench, Finch) scored a baseline output, not an agent run**, as their own [output manifests](docs/eval/proofloop-official-outputs/) state; those rows show that the scoring pipeline runs end to end, not what the agent can do.</sub>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/release/media/public-lanes-dark.svg">

@@ -1,10 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="804" viewBox="0 0 1280 804" role="img" aria-labelledby="pb-t pb-d">
-<title id="pb-t">NodeRoom public benchmark board, 2026-07</title><desc id="pb-d">Public benchmark lanes, run end to end. SpreadsheetBench V1: 7.7% (70 of 912 passed, official scorer). SpreadsheetBench Verified400: 3.5% (14 of 400 passed, proxy judge, not official). SpreadsheetBench V2: 0.0% (0 of 321 passed, official scorer). FinAuditing: 0.163 (FinRE macro F1, 0 to 1, official scorer). MBABench: 11.51 (mean score; scale not stated, official scorer). Finch / FinWorkBench: 0.087 (mean score; scale not stated, official scorer).</desc>
-<rect width="1280" height="804" rx="16" fill="#fafafa"/><rect x="0.5" y="0.5" width="1279" height="803" rx="16" fill="none" stroke="#e2e5e9"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="830" viewBox="0 0 1280 830" role="img" aria-labelledby="pb-t pb-d">
+<title id="pb-t">NodeRoom public benchmark board, 2026-07</title><desc id="pb-d">Public benchmark lanes, run end to end. SpreadsheetBench V1: 7.7% (70 of 912 passed, official scorer). SpreadsheetBench Verified400: 3.5% (14 of 400 passed, proxy judge, not official). SpreadsheetBench V2: 0.0% (0 of 321 passed, official scorer). FinAuditing: 0.163 (FinRE macro F1, 0 to 1, baseline output, no agent run). MBABench: 11.51 (mean score; scale not stated, baseline output, no agent run). Finch / FinWorkBench: 0.087 (mean score; scale not stated, baseline output, no agent run).</desc>
+<rect width="1280" height="830" rx="16" fill="#fafafa"/><rect x="0.5" y="0.5" width="1279" height="829" rx="16" fill="none" stroke="#e2e5e9"/>
 <rect x="56" y="46" width="10" height="10" rx="2" fill="#D97757"/>
 <text x="78" y="56" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="15" letter-spacing="1.2" fill="#636c77">PROOF RELEASE · 2026-07</text>
 <text x="56" y="104" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="36" font-weight="700" fill="#111418">Public benchmark lanes, run end to end</text>
-<text x="56" y="138" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="19" fill="#4b5563">Every task was run and scored. The bars show how many passed; coverage and quality are separate.</text>
+<text x="56" y="138" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="19" fill="#4b5563">Every task was scored. 3 of 6 lanes scored a baseline output, not an agent run; they are marked.</text>
 <rect x="56" y="162" width="28" height="5" rx="2.5" fill="#c3c8cf"/><text x="94" y="169" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" fill="#636c77">ran to the scorer</text>
 <rect x="246" y="158" width="28" height="12" rx="3" fill="#D97757"/><text x="284" y="169" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" fill="#636c77">passed, or score on a 0 to 1 scale</text>
 <text x="1224" y="169" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14" letter-spacing="1" fill="#636c77">COST IN RECEIPT</text>
@@ -36,7 +36,7 @@
 <text x="1224" y="410" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="18" fill="#111418">$0.05</text>
 <line x1="56" y1="448" x2="1224" y2="448" stroke="#e2e5e9"/>
 <text x="56" y="484" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="22" font-weight="600" fill="#111418">FinAuditing</text>
-<text x="56" y="508" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" fill="#636c77">332 of 332 FinMR rows ran · official scorer</text>
+<text x="56" y="508" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" fill="#9c4f37">332 FinMR rows · baseline output, no agent run</text>
 <rect x="430" y="474" width="420" height="5" rx="2.5" fill="#c3c8cf"/>
 <rect x="430" y="488" width="420" height="14" rx="4" fill="#e2e5e9"/>
 <rect x="430" y="488" width="68" height="14" rx="4" fill="#D97757"/>
@@ -45,7 +45,7 @@
 <text x="1224" y="494" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="18" fill="#111418">$0.04</text>
 <line x1="56" y1="532" x2="1224" y2="532" stroke="#e2e5e9"/>
 <text x="56" y="568" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="22" font-weight="600" fill="#111418">MBABench</text>
-<text x="56" y="592" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" fill="#636c77">38 of 38 cases ran · official scorer</text>
+<text x="56" y="592" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" fill="#9c4f37">38 cases · baseline output, no agent run</text>
 <rect x="430" y="558" width="420" height="5" rx="2.5" fill="#c3c8cf"/>
 <rect x="430" y="572" width="420" height="14" rx="4" fill="none" stroke="#e2e5e9" stroke-dasharray="4 5"/>
 <text x="884" y="572" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" font-weight="700" fill="#111418">11.51</text>
@@ -53,13 +53,14 @@
 <text x="1224" y="578" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="18" fill="#111418">$6.67</text>
 <line x1="56" y1="616" x2="1224" y2="616" stroke="#e2e5e9"/>
 <text x="56" y="652" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="22" font-weight="600" fill="#111418">Finch / FinWorkBench</text>
-<text x="56" y="676" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" fill="#636c77">172 of 172 tasks ran · official scorer</text>
+<text x="56" y="676" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" fill="#9c4f37">172 tasks · baseline output, no agent run</text>
 <rect x="430" y="642" width="420" height="5" rx="2.5" fill="#c3c8cf"/>
 <rect x="430" y="656" width="420" height="14" rx="4" fill="none" stroke="#e2e5e9" stroke-dasharray="4 5"/>
 <text x="884" y="656" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" font-weight="700" fill="#111418">0.087</text>
 <text x="884" y="678" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" fill="#4b5563">mean score; scale not stated</text>
 <text x="1224" y="662" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="18" fill="#111418">$1.37</text>
 <line x1="56" y1="700" x2="1224" y2="700" stroke="#e2e5e9"/>
-<text x="56" y="740" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="16" fill="#4b5563">Coverage is not quality. A finished run proves the agent produced an answer and reached the scorer, not that the answer passed.</text>
-<text x="56" y="768" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14" fill="#636c77">source: docs/release/noderoom-proof-release.json · noderoom-proof-release-2026-07 · generated 2026-07-12</text>
+<text x="56" y="740" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="16" fill="#4b5563">Coverage is not quality. A finished run proves an output reached the scorer, not that it passed.</text>
+<text x="56" y="766" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="16" fill="#9c4f37">Baseline rows scored an unchanged or placeholder output. They show the pipeline runs, not what the agent can do.</text>
+<text x="56" y="794" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14" fill="#636c77">source: docs/release/noderoom-proof-release.json · noderoom-proof-release-2026-07 · generated 2026-07-12</text>
 </svg>

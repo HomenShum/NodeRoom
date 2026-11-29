@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error plain .mjs script with no type declarations
-import { boardOutputs, boardRows, galleryMisses, readPublicLanes, renderCaseGallery, renderProofBoard, renderPublicLanes, wilson } from "../scripts/proof-board.mjs";
+import { boardOutputs, boardRows, galleryMisses, readOutputPolicies, readPublicLanes, renderCaseGallery, renderProofBoard, renderPublicLanes, wilson } from "../scripts/proof-board.mjs";
 
 // Persona: a hiring manager or a benchmark author reads the README board and decides whether to
 // believe it. The board must show exactly what the release receipt says, and must never draw a
@@ -23,6 +23,31 @@ describe("README proof board", () => {
       expect(Number(byId[lane.id].value)).toBeCloseTo(lane.primaryMetric.value, 2);
       expect(byId[lane.id].costUsd).toBe(lane.providerCostUsd);
     }
+  });
+
+  // Persona: a reader comparing agents sees "Finch 0.087, official scorer" and takes it as what the
+  // NodeRoom agent scored. The repository's own output manifests say those outputs were a baseline:
+  // an unchanged or placeholder file, no agent. The board has to say so on the row.
+  it("marks a lane as baseline when its own output manifest says no agent produced the outputs", () => {
+    const policies = readOutputPolicies(release) as Record<string, string>;
+    // Pinned to the committed manifests, so a manifest that goes missing fails here instead of silently unmarking a row.
+    expect(Object.keys(policies).sort()).toEqual(["finauditing", "finch", "workstreambench"]);
+    for (const id of Object.keys(policies)) expect(policies[id], id).toMatch(/baseline/i);
+
+    const rows = boardRows(release) as Array<{ id: string; basis: string; baseline?: boolean; official: boolean }>;
+    const marked = rows.filter((row) => row.baseline).map((row) => row.id).sort();
+    expect(marked).toEqual(["finauditing", "finch", "workstreambench"]);
+    for (const row of rows.filter((r) => r.baseline)) expect(row).toMatchObject({ basis: "baseline output, no agent run", official: false });
+    for (const lane of release.results.spreadsheets) expect(rows.find((row) => row.id === lane.id)!.baseline, lane.id).toBeUndefined();
+
+    const svg = renderProofBoard(release, "light");
+    expect(svg.match(/baseline output, no agent run<\/text>/g)).toHaveLength(3);
+    expect(svg).toContain("3 of 6 lanes scored a baseline output, not an agent run");
+    expect(svg).not.toContain("proves the agent produced an answer");
+
+    // A lane whose manifest describes a real model run is not marked, and the board drops the baseline wording.
+    const real = boardRows(release, { finch: "Model outputs from the room agent, one workbook per task." }) as Array<{ id: string; baseline?: boolean; basis: string }>;
+    expect(real.find((row) => row.id === "finch")).toMatchObject({ baseline: false, basis: "official scorer" });
   });
 
   it("draws a bar only where the scale is definitional, and labels a proxy judge as not official", () => {

@@ -26,8 +26,24 @@ const pct = (v) => `${(v * 100).toFixed(1)}%`;
 const usd = (v) => `$${v.toFixed(2)}`;
 const int = (v) => v.toLocaleString("en-US");
 
+/**
+ * What was actually scored in each external lane, in the repository's own words. Each lane's score
+ * receipt names an output manifest, and the manifest's `generationPolicy` says how the scored
+ * outputs were made. Three of them say "baseline": an unchanged or placeholder output, no agent.
+ */
+export function readOutputPolicies(release) {
+  const policies = {};
+  for (const lane of release.results.external) {
+    try {
+      const manifest = JSON.parse(readFileSync(resolve(lane.receipt), "utf8")).officialOutputManifest?.path;
+      if (manifest) policies[lane.id] = JSON.parse(readFileSync(resolve(manifest), "utf8")).generationPolicy ?? null;
+    } catch { /* a missing manifest leaves the lane unmarked; the test pins the three that exist */ }
+  }
+  return policies;
+}
+
 /** One row per lane. `fraction` is set only when the scale is definitional. */
-export function boardRows(release) {
+export function boardRows(release, policies = readOutputPolicies(release)) {
   const spreadsheets = release.results.spreadsheets.map((lane) => {
     const official = lane.status === "official_scored";
     return {
@@ -44,12 +60,14 @@ export function boardRows(release) {
   });
   const external = release.results.external.map((lane) => {
     const isF1 = /\bF1\b/.test(lane.primaryMetric.label);
+    const baseline = /baseline|scaffold/i.test(policies[lane.id] ?? "");
     return {
       id: lane.id,
       title: lane.title,
-      ran: `${int(lane.completed)} of ${int(lane.expected)} ${lane.unit} ran`,
-      basis: "official scorer",
-      official: true,
+      ran: baseline ? `${int(lane.completed)} ${lane.unit}` : `${int(lane.completed)} of ${int(lane.expected)} ${lane.unit} ran`,
+      basis: baseline ? "baseline output, no agent run" : "official scorer",
+      baseline,
+      official: !baseline,
       value: lane.primaryMetric.value.toFixed(isF1 || lane.primaryMetric.value < 1 ? 3 : 2),
       detail: isF1 ? `${lane.primaryMetric.label}, 0 to 1` : `${lane.primaryMetric.label.toLowerCase()}; scale not stated`,
       fraction: isF1 ? lane.primaryMetric.value : null,
@@ -70,7 +88,8 @@ export function renderProofBoard(release, theme) {
   //   external rows record what the release calls provider cost, which is mostly the judge. Adding
   //   them would double count the subset and present judge spend as agent spend.
   const W = 1280, X = 56, BAR_X = 430, BAR_W = 420, VALUE_X = 884, COST_X = W - X;
-  const HEAD = 196, ROW = 84, FOOT = 104;
+  const baselines = rows.filter((row) => row.baseline).length;
+  const HEAD = 196, ROW = 84, FOOT = baselines ? 130 : 104;
   const H = HEAD + rows.length * ROW + FOOT;
   const month = release.generatedAt.slice(0, 7);
   const summary = "Public benchmark lanes, run end to end. " + rows.map((row) => `${row.title}: ${row.value} (${row.detail}, ${row.basis})`).join(". ") + ".";
@@ -84,7 +103,7 @@ export function renderProofBoard(release, theme) {
   out.push(`<rect x="${X}" y="46" width="10" height="10" rx="2" fill="${t.accent}"/>`);
   out.push(`<text x="${X + 22}" y="56" font-family="${MONO}" font-size="15" letter-spacing="1.2" fill="${t.faint}">PROOF RELEASE · ${esc(month)}</text>`);
   out.push(`<text x="${X}" y="104" font-family="${SANS}" font-size="36" font-weight="700" fill="${t.ink}">Public benchmark lanes, run end to end</text>`);
-  out.push(`<text x="${X}" y="138" font-family="${SANS}" font-size="19" fill="${t.muted}">Every task was run and scored. The bars show how many passed; coverage and quality are separate.</text>`);
+  out.push(`<text x="${X}" y="138" font-family="${SANS}" font-size="19" fill="${t.muted}">${baselines ? `Every task was scored. ${baselines} of ${rows.length} lanes scored a baseline output, not an agent run; they are marked.` : "Every task was run and scored. The bars show how many passed; coverage and quality are separate."}</text>`);
   // Legend
   out.push(`<rect x="${X}" y="162" width="28" height="5" rx="2.5" fill="${t.wire}"/><text x="${X + 38}" y="169" font-family="${SANS}" font-size="15" fill="${t.faint}">ran to the scorer</text>`);
   out.push(`<rect x="${X + 190}" y="158" width="28" height="12" rx="3" fill="${t.accent}"/><text x="${X + 228}" y="169" font-family="${SANS}" font-size="15" fill="${t.faint}">passed, or score on a 0 to 1 scale</text>`);
@@ -110,8 +129,9 @@ export function renderProofBoard(release, theme) {
 
   const fy = HEAD + rows.length * ROW;
   out.push(`<line x1="${X}" y1="${fy}" x2="${W - X}" y2="${fy}" stroke="${t.line}"/>`);
-  out.push(`<text x="${X}" y="${fy + 40}" font-family="${SANS}" font-size="16" fill="${t.muted}">Coverage is not quality. A finished run proves the agent produced an answer and reached the scorer, not that the answer passed.</text>`);
-  out.push(`<text x="${X}" y="${fy + 68}" font-family="${MONO}" font-size="14" fill="${t.faint}">source: ${esc(RELEASE)} · ${esc(release.releaseId)} · generated ${esc(release.generatedAt.slice(0, 10))}</text>`);
+  out.push(`<text x="${X}" y="${fy + 40}" font-family="${SANS}" font-size="16" fill="${t.muted}">Coverage is not quality. A finished run proves an output reached the scorer, not that it passed.</text>`);
+  if (baselines) out.push(`<text x="${X}" y="${fy + 66}" font-family="${SANS}" font-size="16" fill="${t.accentInk}">Baseline rows scored an unchanged or placeholder output. They show the pipeline runs, not what the agent can do.</text>`);
+  out.push(`<text x="${X}" y="${fy + (baselines ? 94 : 68)}" font-family="${MONO}" font-size="14" fill="${t.faint}">source: ${esc(RELEASE)} · ${esc(release.releaseId)} · generated ${esc(release.generatedAt.slice(0, 10))}</text>`);
   out.push(`</svg>`);
   return `${out.join("\n")}\n`;
 }
