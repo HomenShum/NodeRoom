@@ -7,11 +7,12 @@
 // between 0 and 1). A score whose scale the release does not state is printed as a number with no
 // bar, so the picture never implies "x out of y" that the receipt does not say.
 // No motion: this is a surface where a reader decides whether to believe a result.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const RELEASE = "docs/release/noderoom-proof-release.json";
+const PUBLIC_LANES = "docs/eval/public-lanes";
 // Palette shared with the portfolio README banners (HomenShum.github.io tools/brand).
 const THEMES = {
   light: { bg: "#fafafa", panel: "#ffffff", ink: "#111418", muted: "#4b5563", faint: "#636c77", line: "#e2e5e9", wire: "#c3c8cf", accent: "#D97757", accentInk: "#9c4f37" },
@@ -115,13 +116,73 @@ export function renderProofBoard(release, theme) {
   return `${out.join("\n")}\n`;
 }
 
+/** Receipts for lanes that are NOT in the certified release: our own runs with our own scorers. */
+export function readPublicLanes(dir = PUBLIC_LANES) {
+  if (!existsSync(resolve(dir))) return [];
+  return readdirSync(resolve(dir)).filter((name) => name.endsWith(".json")).sort()
+    .map((name) => ({ path: `${dir}/${name}`, ...JSON.parse(readFileSync(resolve(dir, name), "utf8")) }))
+    .filter((receipt) => receipt.schema === "noderoom.public-lane-receipt.v1");
+}
+
+/** 95% Wilson interval for a pass count. One run of n cases is a sample, and the picture says so. */
+export function wilson(correct, n) {
+  const z = 1.96, p = correct / n, denom = 1 + (z * z) / n;
+  const centre = (p + (z * z) / (2 * n)) / denom;
+  const half = (z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n))) / denom;
+  return [Math.max(0, centre - half), Math.min(1, centre + half)];
+}
+
+export function renderPublicLanes(receipts, theme) {
+  const t = THEMES[theme];
+  const W = 1280, X = 56, BAR_X = 430, BAR_W = 420, VALUE_X = 884, RIGHT = W - X;
+  const HEAD = 176, ROW = 96, FOOT = 92;
+  const H = HEAD + Math.max(1, receipts.length) * ROW + FOOT;
+  const out = [];
+  const summary = receipts.map((r) => `${r.title}: ${r.summary.correct} of ${r.summary.cases} correct by ${r.scorer.name}, ${r.scorer.official ? "official" : "not the official metric"}`).join(". ");
+  out.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="pl-t pl-d">`);
+  out.push(`<title id="pl-t">NodeRoom exploration lanes, unofficial</title><desc id="pl-d">${esc(summary || "No exploration lanes have been run.")}</desc>`);
+  out.push(`<rect width="${W}" height="${H}" rx="16" fill="${t.bg}"/><rect x="0.5" y="0.5" width="${W - 1}" height="${H - 1}" rx="16" fill="none" stroke="${t.line}"/>`);
+  out.push(`<rect x="${X}" y="46" width="10" height="10" rx="2" fill="none" stroke="${t.accent}" stroke-width="2"/>`);
+  out.push(`<text x="${X + 22}" y="56" font-family="${MONO}" font-size="15" letter-spacing="1.2" fill="${t.accentInk}">EXPLORATION LANES · UNOFFICIAL</text>`);
+  out.push(`<text x="${X}" y="104" font-family="${SANS}" font-size="36" font-weight="700" fill="${t.ink}">New public tasks through the agent harness</text>`);
+  out.push(`<text x="${X}" y="138" font-family="${SANS}" font-size="19" fill="${t.muted}">Not part of the certified proof release. Each row names its own scorer, sample and model.</text>`);
+  if (!receipts.length) out.push(`<text x="${X}" y="${HEAD + 52}" font-family="${SANS}" font-size="20" fill="${t.muted}">No exploration lane has been run yet.</text>`);
+  receipts.forEach((r, i) => {
+    const y = HEAD + i * ROW;
+    const [low, high] = wilson(r.summary.correct, r.summary.cases);
+    out.push(`<line x1="${X}" y1="${y}" x2="${W - X}" y2="${y}" stroke="${t.line}"/>`);
+    out.push(`<text x="${X}" y="${y + 36}" font-family="${SANS}" font-size="22" font-weight="600" fill="${t.ink}">${esc(r.title)}</text>`);
+    out.push(`<text x="${X}" y="${y + 60}" font-family="${SANS}" font-size="15" fill="${t.faint}">${esc(int(r.summary.cases))} of ${esc(int(r.dataset.casesInFile))} cases, in file order</text>`);
+    out.push(`<text x="${X}" y="${y + 80}" font-family="${SANS}" font-size="15" fill="${r.scorer.official ? t.faint : t.accentInk}">${esc(r.scorer.official ? "official scorer" : "our scorer, not the official metric")}</text>`);
+    out.push(`<rect x="${BAR_X}" y="${y + 34}" width="${BAR_W}" height="14" rx="4" fill="${t.line}"/>`);
+    out.push(`<rect x="${BAR_X}" y="${y + 34}" width="${Math.max(3, Math.round(r.summary.accuracy * BAR_W))}" height="14" rx="4" fill="${t.accent}"/>`);
+    // The interval is drawn as a bracket under the bar: where the true rate plausibly lies for a sample this small.
+    out.push(`<path d="M${BAR_X + Math.round(low * BAR_W)} ${y + 56}v8H${BAR_X + Math.round(high * BAR_W)}v-8" fill="none" stroke="${t.faint}" stroke-width="1.5"/>`);
+    out.push(`<text x="${BAR_X}" y="${y + 82}" font-family="${SANS}" font-size="14" fill="${t.faint}">bracket: 95% interval, ${Math.round(low * 100)}% to ${Math.round(high * 100)}%</text>`);
+    out.push(`<text x="${VALUE_X}" y="${y + 44}" font-family="${SANS}" font-size="24" font-weight="700" fill="${t.ink}">${esc(pct(r.summary.accuracy))}</text>`);
+    out.push(`<text x="${VALUE_X}" y="${y + 66}" font-family="${SANS}" font-size="15" fill="${t.muted}">${esc(int(r.summary.correct))} of ${esc(int(r.summary.cases))} correct, one run</text>`);
+    out.push(`<text x="${RIGHT}" y="${y + 42}" text-anchor="end" font-family="${MONO}" font-size="15" fill="${t.ink}">${esc(r.model.name)} · ${esc(r.model.effort)}</text>`);
+    out.push(`<text x="${RIGHT}" y="${y + 64}" text-anchor="end" font-family="${MONO}" font-size="14" fill="${t.faint}">${r.model.apiCostUsd === 0 ? "no API charge" : esc(usd(r.model.apiCostUsd))}</text>`);
+  });
+  const fy = HEAD + Math.max(1, receipts.length) * ROW;
+  out.push(`<line x1="${X}" y1="${fy}" x2="${W - X}" y2="${fy}" stroke="${t.line}"/>`);
+  out.push(`<text x="${X}" y="${fy + 38}" font-family="${SANS}" font-size="16" fill="${t.muted}">A sanity check, not a leaderboard result: small samples, our own scorers, one run each.</text>`);
+  out.push(`<text x="${X}" y="${fy + 64}" font-family="${MONO}" font-size="14" fill="${t.faint}">source: ${esc(PUBLIC_LANES)}/*.json</text>`);
+  out.push(`</svg>`);
+  return `${out.join("\n")}\n`;
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const release = JSON.parse(readFileSync(resolve(RELEASE), "utf8"));
   const check = process.argv.includes("--check");
   let stale = 0;
-  for (const theme of Object.keys(THEMES)) {
-    const path = resolve(`docs/release/media/proof-board-${theme}.svg`);
-    const fresh = renderProofBoard(release, theme);
+  const lanes = readPublicLanes();
+  const outputs = Object.keys(THEMES).flatMap((theme) => [
+    [`docs/release/media/proof-board-${theme}.svg`, renderProofBoard(release, theme)],
+    [`docs/release/media/public-lanes-${theme}.svg`, renderPublicLanes(lanes, theme)],
+  ]);
+  for (const [relative, fresh] of outputs) {
+    const path = resolve(relative);
     if (check) {
       let onDisk = "";
       try { onDisk = readFileSync(path, "utf8"); } catch { /* missing counts as stale */ }

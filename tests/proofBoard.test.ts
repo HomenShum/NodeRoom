@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error plain .mjs script with no type declarations
-import { boardRows, renderProofBoard } from "../scripts/proof-board.mjs";
+import { boardRows, readPublicLanes, renderProofBoard, renderPublicLanes, wilson } from "../scripts/proof-board.mjs";
 
 // Persona: a hiring manager or a benchmark author reads the README board and decides whether to
 // believe it. The board must show exactly what the release receipt says, and must never draw a
@@ -44,6 +44,39 @@ describe("README proof board", () => {
   it("matches the committed images, so a changed receipt cannot leave a stale picture", () => {
     for (const theme of ["light", "dark"]) {
       expect(readFileSync(`docs/release/media/proof-board-${theme}.svg`, "utf8")).toBe(renderProofBoard(release, theme));
+      expect(readFileSync(`docs/release/media/public-lanes-${theme}.svg`, "utf8")).toBe(renderPublicLanes(readPublicLanes(), theme));
     }
+  });
+
+  it("keeps exploration lanes visibly apart from the certified release", () => {
+    const lanes = readPublicLanes() as Array<{ title: string; summary: { correct: number; cases: number }; scorer: { official: boolean } }>;
+    expect(lanes.length).toBeGreaterThan(0);
+    const svg = renderPublicLanes(lanes, "light") as string;
+    expect(svg).toContain("EXPLORATION LANES · UNOFFICIAL");
+    expect(svg).toContain("Not part of the certified proof release.");
+    for (const lane of lanes) {
+      expect(svg).toContain(`${lane.summary.correct} of ${lane.summary.cases} correct, one run`);
+      if (!lane.scorer.official) expect(svg).toContain("our scorer, not the official metric");
+    }
+    // The certified board must not pick up an exploration lane by accident.
+    expect(renderProofBoard(release, "light")).not.toContain(lanes[0].title);
+    expect(svg).not.toMatch(/<animate|@keyframes|transition/);
+  });
+
+  it("keeps the README's hand-written exploration sentence equal to the receipt", () => {
+    const readme = readFileSync("README.md", "utf8");
+    for (const lane of readPublicLanes() as Array<{ path: string; summary: { correct: number; cases: number } }>) {
+      expect(readme, `README states the count in ${lane.path}`).toContain(`${lane.summary.correct} of ${lane.summary.cases} correct`);
+      expect(readme).toContain(lane.path);
+    }
+    expect(readme).toContain("Exploration lanes are unofficial");
+  });
+
+  it("draws an honest interval for a small sample", () => {
+    const [low, high] = wilson(43, 50) as [number, number];
+    expect(low).toBeCloseTo(0.738, 2);
+    expect(high).toBeCloseTo(0.931, 2);
+    expect(wilson(0, 10)[0]).toBe(0);
+    expect(wilson(10, 10)[1]).toBe(1);
   });
 });
