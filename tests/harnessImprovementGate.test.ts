@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { BASE_SYSTEM } from "../evals/public-lanes/finqa/run";
-import { MAX_SYSTEM_CHARS, MIN_NET_GAIN, PROTOCOL_LINES, decide, guardCandidate, pairedDelta, proposerPrompt, type Failure } from "../evals/public-lanes/finqa/improve";
+import { BASE_SYSTEM, SINGLE_TURN_SYSTEM, invokeCliWithRetry, parseReply } from "../evals/public-lanes/finqa/run";
+import { MAX_SYSTEM_CHARS, MIN_NET_GAIN, PROTOCOL_LINES, decide, guardCandidate, pairedDelta, proposerPrompt, protocolLines, type Failure } from "../evals/public-lanes/finqa/improve";
 
 // Persona: the maintainer of the agent that answers finance questions. They let the agent rewrite
 // its own instructions overnight and read the ledger in the morning. What can go wrong: the agent
@@ -65,14 +65,22 @@ describe("harness self-improvement: when a proposal is kept", () => {
 
   it("keeps a proposal only when it beats the champion by more than the instructions beat themselves", () => {
     const sixty = 60;
-    // Net +4 with a noise floor of 1: kept.
-    expect(decide({ wins: 6, losses: 2, both: 40, neither: 12, void: 0, net: 4 }, 1, sixty)).toMatchObject({ promote: true });
+    // Nine better, one worse, with a noise floor of 1: kept.
+    expect(decide({ wins: 9, losses: 1, both: 40, neither: 10, void: 0, net: 8 }, 1, sixty)).toMatchObject({ promote: true });
+    // Six better, two worse was "kept" until 2026-11-30. Eight coin flips land 6-2 or better about one
+    // time in seven, so the sign test now turns it down (needs ceil(1.64 * sqrt(8)) = 5, has 4).
+    expect(decide({ wins: 6, losses: 2, both: 40, neither: 12, void: 0, net: 4 }, 1, sixty)).toMatchObject({ promote: false });
     // Net +3 when identical runs already differ by 3: that is noise, not improvement.
     expect(decide({ wins: 5, losses: 2, both: 40, neither: 13, void: 0, net: 3 }, 3, sixty)).toMatchObject({ promote: false });
     // A quiet split still needs the minimum gain; +1 is one question.
     expect(MIN_NET_GAIN).toBe(2);
     expect(decide({ wins: 1, losses: 0, both: 45, neither: 14, void: 0, net: 1 }, 0, sixty)).toMatchObject({ promote: false });
-    expect(decide({ wins: 2, losses: 0, both: 45, neither: 13, void: 0, net: 2 }, 0, sixty)).toMatchObject({ promote: true });
+    // Two better, none worse was "kept" until 2026-11-30 (needs ceil(1.64 * sqrt(2)) = 3 now). Three is the least that passes.
+    expect(decide({ wins: 2, losses: 0, both: 45, neither: 13, void: 0, net: 2 }, 0, sixty)).toMatchObject({ promote: false });
+    expect(decide({ wins: 3, losses: 0, both: 45, neither: 12, void: 0, net: 3 }, 0, sixty)).toMatchObject({ promote: true });
+    // The case the sign test was added for: a large split where many answers move both ways.
+    expect(decide({ wins: 12, losses: 10, both: 300, neither: 78, void: 0, net: 2 }, 0, 400)).toMatchObject({ promote: false });
+    expect(decide({ wins: 30, losses: 10, both: 290, neither: 70, void: 0, net: 20 }, 3, 400)).toMatchObject({ promote: true });
     // A proposal that trades many wins for as many losses changed behaviour without improving it.
     expect(decide({ wins: 9, losses: 9, both: 30, neither: 12, void: 0, net: 0 }, 0, sixty)).toMatchObject({ promote: false });
     // Worse is never kept.
@@ -91,5 +99,49 @@ describe("harness self-improvement: when a proposal is kept", () => {
     // Twenty proposals in a row, each one question better on a split whose noise floor is 2.
     const kept = Array.from({ length: 20 }, () => decide({ wins: 3, losses: 2, both: 40, neither: 15, void: 0, net: 1 }, 2, 60).promote).filter(Boolean);
     expect(kept).toHaveLength(0);
+  });
+});
+
+// Persona: the same maintainer, now running the whole 1,147-question set instead of 50. Each
+// question costs one model call instead of three, and many calls run at once. What can go wrong: the
+// agent's arithmetic is trusted instead of computed, a reply that is not arithmetic gets executed,
+// or one rate-limited call is scored as a wrong answer.
+describe("single-turn mode: one model call per question", () => {
+  it("computes the agent's expression instead of trusting its arithmetic, and writes a percentage the scorer can read", () => {
+    expect(parseReply('{"final_expression":"(100690000 - 92710000) / 92710000","percent":true}')).toEqual({ kind: "final", text: `ANSWER: ${((100690000 - 92710000) / 92710000) * 100}%` });
+    expect(parseReply('{"final_expression":"61912 - 367","percent":false}')).toEqual({ kind: "final", text: "ANSWER: 61545" });
+    expect(parseReply('Here you go: {"final":"ANSWER: yes"} hope that helps')).toEqual({ kind: "final", text: "ANSWER: yes" });
+    expect(parseReply('{"tool":"calculate","args":{"expression":"1+1"}}')).toEqual({ kind: "tool", tool: "calculate", args: { expression: "1+1" } });
+  });
+
+  it("refuses to evaluate anything that is not arithmetic, and does not guess at a broken reply", () => {
+    for (const hostile of ['{"final_expression":"process.exit(1)"}', '{"final_expression":"require(\'fs\').readFileSync(\'.env\')"}', '{"final_expression":"1/0"}', '{"final_expression":""}', "no json at all", '{"final_expression": 42}', "{broken"]) {
+      expect(parseReply(hostile).kind, hostile).toBe("unparseable");
+    }
+    // A very long reply is cut, not stored whole.
+    expect((parseReply("x".repeat(5000)) as { text: string }).text).toHaveLength(500);
+  });
+
+  it("keeps the reply format checkable in both modes, so a rewrite cannot drop the expression form", () => {
+    const protocol = protocolLines(SINGLE_TURN_SYSTEM);
+    expect(protocol).toHaveLength(2);
+    expect(protocol[0]).toContain("final_expression");
+    const dropped = SINGLE_TURN_SYSTEM.replace(protocol[0], "Just give the number.") + " ".repeat(10) + "Check units and periods before answering, and state which row and column each figure came from.";
+    expect(guardCandidate(dropped, SINGLE_TURN_SYSTEM, failures, protocol)).toContain("reply-protocol line missing or altered");
+    expect(proposerPrompt(SINGLE_TURN_SYSTEM, failures, [], protocol, "single-turn")).toContain("final_expression is evaluated for it");
+  });
+
+  it("retries a failed model call, and gives up after the waits run out instead of looping", async () => {
+    let calls = 0;
+    const flaky = async () => { calls += 1; if (calls < 3) throw new Error("rate limited"); return { text: "ok", ms: 5 }; };
+    await expect(invokeCliWithRetry("p", [1, 1], flaky)).resolves.toEqual({ text: "ok", ms: 5, retries: 2 });
+    calls = 0;
+    const dead = async () => { calls += 1; throw new Error("still down"); };
+    await expect(invokeCliWithRetry("p", [1, 1], dead)).rejects.toThrow("still down");
+    expect(calls, "one try plus two retries, then stop").toBe(3);
+    // Twenty calls failing at once (a rate-limit burst) each stop after three tries.
+    calls = 0;
+    await Promise.allSettled(Array.from({ length: 20 }, () => invokeCliWithRetry("p", [1, 1], dead)));
+    expect(calls).toBe(60);
   });
 });

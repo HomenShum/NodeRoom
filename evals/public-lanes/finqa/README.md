@@ -34,6 +34,26 @@ node scripts/proof-board.mjs                                                 # r
 The runner shells out to a local launcher that wraps `codex exec`; pass `--launcher` (or set
 `FINQA_CODEX_LAUNCHER`) to point at yours; there is no default. It reads no provider key.
 
+## Two ways to run it, and what a run costs
+
+Someone who wants to run all 1,147 questions, or run them again after every change, cares how long
+a run takes. Measured on the machine these receipts came from: a model call that does nothing takes
+about 4.8 seconds, and an average real call takes 7.4. Two thirds of every call is the fixed cost
+of starting the CLI, so the number of calls per question is what a run costs.
+
+| Mode (`--mode`) | What happens | Calls per question | First 50 questions |
+| --- | --- | --- | --- |
+| `tool-loop` (default) | The agent asks for the excerpt, asks for arithmetic, then answers. | about 2.8 | 262 s at 4 at a time, 139 calls, 43 correct |
+| `single-turn` | The harness fetches the excerpt first and evaluates the arithmetic the agent writes. | 1 | 35 s at 12 at a time, 50 calls, 44 correct |
+
+That is 7.5 times faster and 2.8 times fewer calls on the same 50 questions, with no question lost
+(one gained). The two modes do not measure the same thing: `tool-loop` shows the agent using its
+tools, `single-turn` hands it the evidence. Receipts record which mode produced them, and each mode
+keeps its own adopted instructions.
+
+A failed or timed-out model call is retried twice (after 4 and 12 seconds) before the question is
+recorded as failed to run. Up to 16 questions run at once.
+
 ## Letting the agent improve its own instructions
 
 `improve.ts` lets the agent rewrite the instructions it runs under, and keeps a rewrite only if it
