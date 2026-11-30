@@ -82,11 +82,13 @@ The current packet covers **1,739/1,739 staged official tasks** and keeps execut
 | SpreadsheetBench V1 | 912/912 | 70/912 official pass; avg 0.096126; candidate proxy 89/912, avg 0.335084 | [JSON](docs/eval/spreadsheetbench-v1-accepted-official-scorer-receipt.json) |
 | SpreadsheetBench Verified400 | 400/400 | 14/400 candidate proxy pass; avg 0.259266 | [JSON](docs/eval/spreadsheetbench-v1-verified-400-model-run.json) |
 | SpreadsheetBench V2 | 321/321 | 0/321 official pass; avg 0; candidate proxy 0/321, avg 0.523337 | [JSON](docs/eval/spreadsheetbench-v2-accepted-official-scorer-receipt.json) |
-| FinAuditing | 332/332 FinMR rows | FinRE macro F1: 0.162658; cost $0.041812 | [JSON](docs/eval/proofloop-official-scores/finauditing.json) |
-| MBABench | 38/38 cases | Mean score: 11.513158; cost $6.67212 | [JSON](docs/eval/proofloop-official-scores/workstreambench.json) |
-| Finch / FinWorkBench | 172/172 tasks | Mean score: 0.087209; cost $1.368019 | [JSON](docs/eval/proofloop-official-scores/finch.json) |
+| FinAuditing | 332/332 FinMR rows | FinRE macro F1: 0.162658; cost $0.041812; **baseline output, no agent run** | [JSON](docs/eval/proofloop-official-scores/finauditing.json) |
+| MBABench | 38/38 cases | Mean score: 11.513158; cost $6.67212; **baseline output, no agent run** | [JSON](docs/eval/proofloop-official-scores/workstreambench.json) |
+| Finch / FinWorkBench | 172/172 tasks | Mean score: 0.087209; cost $1.368019; **baseline output, no agent run** | [JSON](docs/eval/proofloop-official-scores/finch.json) |
 
 > Honest boundary: a completed task receipt proves the model produced a candidate and reached the scorer. It does not mean the candidate passed. Proxy judges never become official scores.
+
+> Baseline lanes (FinAuditing, MBABench, Finch / FinWorkBench): the scored outputs were an unchanged or placeholder baseline, as each lane's output manifest under `docs/eval/proofloop-official-outputs/` states. Those rows show that the scoring pipeline runs end to end, not what the agent can do.
 
 [![Storyboarded NodeRoom proof release](episodes/noderoom-proof-release-v1/renders/teaser.gif)](episodes/noderoom-proof-release-v1/renders/short.mp4)
 

@@ -91,7 +91,9 @@ export function renderProofBoard(release, theme) {
   const baselines = rows.filter((row) => row.baseline).length;
   const HEAD = 196, ROW = 84, FOOT = baselines ? 130 : 104;
   const H = HEAD + rows.length * ROW + FOOT;
-  const month = release.generatedAt.slice(0, 7);
+  // The month the runs belong to comes from the release id. generatedAt moves every time the
+  // release files are regenerated, which says nothing about when the lanes were run.
+  const month = /\d{4}-\d{2}$/.exec(release.releaseId)?.[0] ?? release.generatedAt.slice(0, 7);
   const summary = "Public benchmark lanes, run end to end. " + rows.map((row) => `${row.title}: ${row.value} (${row.detail}, ${row.basis})`).join(". ") + ".";
 
   const out = [];
