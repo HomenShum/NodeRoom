@@ -110,7 +110,8 @@ describe("README proof board", () => {
     expect(svg).toContain("EXPLORATION LANES · UNOFFICIAL");
     expect(svg).toContain("Not part of the certified proof release.");
     for (const lane of lanes) {
-      expect(svg).toContain(`${lane.summary.correct} of ${lane.summary.cases} correct, one run`);
+      // Counts are written with thousands separators (1,147), as the board prints them.
+      expect(svg).toContain(`${lane.summary.correct.toLocaleString("en-US")} of ${lane.summary.cases.toLocaleString("en-US")} correct, one run`);
       if (!lane.scorer.official) expect(svg).toContain("our scorer, not the official metric");
     }
     // The certified board must not pick up an exploration lane by accident.
@@ -121,7 +122,7 @@ describe("README proof board", () => {
   it("keeps the README's hand-written exploration sentence equal to the receipt", () => {
     const readme = readFileSync("README.md", "utf8");
     for (const lane of readPublicLanes() as Array<{ path: string; summary: { correct: number; cases: number } }>) {
-      expect(readme, `README states the count in ${lane.path}`).toContain(`${lane.summary.correct} of ${lane.summary.cases} correct`);
+      expect(readme, `README states the count in ${lane.path}`).toContain(`${lane.summary.correct.toLocaleString("en-US")} of ${lane.summary.cases.toLocaleString("en-US")} correct`);
       expect(readme).toContain(lane.path);
     }
     expect(readme).toContain("Exploration lanes are unofficial");

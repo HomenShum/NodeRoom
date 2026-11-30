@@ -62,7 +62,7 @@ npm install && npm run dev      # then open /?mode=memory and click "Try sample 
   <img src="docs/release/media/public-lanes-light.svg" alt="Exploration lanes, unofficial: new public tasks run through the NodeAgent harness, each row naming its own scorer, sample and model." width="100%">
 </picture>
 
-<sub>**Exploration lanes are unofficial** and are not part of the certified release: our own runs, our own scorers, small samples. FinQA: 43 of 50 correct by numeric match on the first 50 public test cases, one run, `gpt-6.1-terra` through the NodeAgent frame runner. [Receipt](docs/eval/public-lanes/finqa-first50.json) · [method and limits](evals/public-lanes/finqa/README.md).</sub>
+<sub>**Exploration lanes are unofficial** and are not part of the certified release: our own runs, our own scorers, small samples. FinQA: 43 of 50 correct by numeric match on the first 50 public test cases, one run, `gpt-6.1-terra` through the NodeAgent frame runner. All 1,147 test questions, with the excerpt handed to the agent and one model call each: 898 of 1,147 correct (78%). The two rows are not comparable. [Receipt](docs/eval/public-lanes/finqa-first50.json) · [full-set receipt](docs/eval/public-lanes/finqa-full-1147.json) · [method and limits](evals/public-lanes/finqa/README.md).</sub>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/release/media/case-gallery-finqa-first50-dark.svg">

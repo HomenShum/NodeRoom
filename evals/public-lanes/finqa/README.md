@@ -107,6 +107,36 @@ strength of the questions that taught it.
 
 About 1,070 model calls, 25 minutes, no API charge.
 
+### Second run, all 1,147 questions, 2026-11-30
+
+Ledger: [`docs/eval/public-lanes/finqa-improvement-ledger-full.json`](../../../docs/eval/public-lanes/finqa-improvement-ledger-full.json).
+Run in `single-turn` mode, 16 questions at a time: development questions 1 to 150, validation 151
+to 550, test 551 to 1,147. Before this run the rule gained a third bar: wins minus losses must also
+reach `ceil(1.64 * sqrt(wins + losses))`, a one-sided sign test.
+
+| | Result |
+| --- | --- |
+| Noise floor | 11 of 400 validation answers changed between two identical runs (6 one way, 5 the other) |
+| Generation 1 rewrite | 299 of 400 against 317: 10 gained, 28 lost. **Not kept.** |
+| Generation 2 rewrite | 294 of 400 against 317: 7 gained, 30 lost. **Not kept.** |
+| Generation 3 rewrite | 319 of 400 against 317: 7 gained, 5 lost. **Not kept** (needs 6, has 2). |
+| Outcome | No change adopted. The hand-written instructions stay in force. |
+| Hand-written instructions on all 1,147 questions | 898 correct (78.3%): 122 of 150, 317 of 400, 459 of 597 |
+
+What this shows that the first run could not:
+
+- **The first two rewrites made the agent worse**, by 18 and 23 questions out of 400. On 60
+  questions the same kind of rewrite looked one question better. A small validation set did not
+  only fail to see an improvement; it failed to see a regression.
+- **The third rewrite is the case the sign test was added for.** Two questions better with twelve
+  answers changing is what chance looks like. Under the earlier rule (at least two, and more than
+  the noise of one) it would have been kept.
+- **The agent is not fully repeatable.** 11 of 400 answers changed between identical runs. On 60
+  questions none did, which was luck.
+
+2,747 questions answered in 29 minutes (about 94 a minute), no failed calls, no retries, no API
+charge. The first run answered 370 in 25 minutes.
+
 ## Limits
 
 - **Not the official metric.** FinQA's own metric executes the model's reasoning program. This

@@ -1,5 +1,22 @@
 # Public lane: FinQA (evals/public-lanes/finqa)
 
+## 2026-11-30 — Run the whole test set: one call per question, and a stricter gate
+
+Add a `single-turn` mode in which the harness fetches the excerpt and evaluates
+the agent's arithmetic, so a question costs one model call instead of about
+three. Same 50 questions: 35 s against 262 s, 44 correct against 43. Calls are
+retried twice and up to 16 run at once.
+
+Run the self-improvement loop over all 1,147 questions with a 400-question
+validation set and a sign test added to the gate beforehand. Three rewrites
+proposed: two made the agent worse (18 and 23 questions), one was two better
+and within chance. None kept. The hand-written instructions scored 898 of
+1,147 (78.3%); that row is now on the exploration board.
+
+**Commit**: `145d48c` (runner and gate) and this commit (ledger, receipt, board). **Author**: Claude Code session for Homen Shum.
+
+**Evidence**: `tests/harnessImprovementGate.test.ts`, `docs/eval/public-lanes/finqa-improvement-ledger-full.json`, `docs/eval/public-lanes/finqa-full-1147.json`
+
 ## 2026-11-29 — Add a gated loop in which the agent rewrites its own instructions
 
 Add `improve.ts`. The agent's failures on a development set are shown to the same

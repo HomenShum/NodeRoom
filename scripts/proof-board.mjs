@@ -174,7 +174,7 @@ export function renderPublicLanes(receipts, theme) {
     const [low, high] = wilson(r.summary.correct, r.summary.cases);
     out.push(`<line x1="${X}" y1="${y}" x2="${W - X}" y2="${y}" stroke="${t.line}"/>`);
     out.push(`<text x="${X}" y="${y + 36}" font-family="${SANS}" font-size="22" font-weight="600" fill="${t.ink}">${esc(r.title)}</text>`);
-    out.push(`<text x="${X}" y="${y + 60}" font-family="${SANS}" font-size="15" fill="${t.faint}">${esc(int(r.summary.cases))} of ${esc(int(r.dataset.casesInFile))} cases, in file order</text>`);
+    out.push(`<text x="${X}" y="${y + 60}" font-family="${SANS}" font-size="15" fill="${t.faint}">${esc(int(r.summary.cases))} of ${esc(int(r.dataset.casesInFile))} cases, in file order${r.mode === "single-turn" ? " · one call each" : ""}</text>`);
     out.push(`<text x="${X}" y="${y + 80}" font-family="${SANS}" font-size="15" fill="${r.scorer.official ? t.faint : t.accentInk}">${esc(r.scorer.official ? "official scorer" : "our scorer, not the official metric")}</text>`);
     out.push(`<rect x="${BAR_X}" y="${y + 34}" width="${BAR_W}" height="14" rx="4" fill="${t.line}"/>`);
     out.push(`<rect x="${BAR_X}" y="${y + 34}" width="${Math.max(3, Math.round(r.summary.accuracy * BAR_W))}" height="14" rx="4" fill="${t.accent}"/>`);
@@ -188,7 +188,7 @@ export function renderPublicLanes(receipts, theme) {
   });
   const fy = HEAD + Math.max(1, receipts.length) * ROW;
   out.push(`<line x1="${X}" y1="${fy}" x2="${W - X}" y2="${fy}" stroke="${t.line}"/>`);
-  out.push(`<text x="${X}" y="${fy + 38}" font-family="${SANS}" font-size="16" fill="${t.muted}">A sanity check, not a leaderboard result: small samples, our own scorers, one run each.</text>`);
+  out.push(`<text x="${X}" y="${fy + 38}" font-family="${SANS}" font-size="16" fill="${t.muted}">A sanity check, not a leaderboard result: our own scorers, one run each. Rows are not comparable with each other.</text>`);
   out.push(`<text x="${X}" y="${fy + 64}" font-family="${MONO}" font-size="14" fill="${t.faint}">source: ${esc(PUBLIC_LANES)}/*.json</text>`);
   out.push(`</svg>`);
   return `${out.join("\n")}\n`;
@@ -256,7 +256,8 @@ export function boardOutputs(release, lanes = readPublicLanes()) {
   return Object.keys(THEMES).flatMap((theme) => [
     [`docs/release/media/proof-board-${theme}.svg`, renderProofBoard(release, theme)],
     [`docs/release/media/public-lanes-${theme}.svg`, renderPublicLanes(lanes, theme)],
-    ...lanes.map((lane) => [`docs/release/media/case-gallery-${lane.path.split("/").pop().replace(/\.json$/, "")}-${theme}.svg`, renderCaseGallery(lane, theme)]),
+    // A lane that keeps verdicts only (gallery: false) has nothing to show in a gallery.
+    ...lanes.filter((lane) => lane.gallery !== false).map((lane) => [`docs/release/media/case-gallery-${lane.path.split("/").pop().replace(/\.json$/, "")}-${theme}.svg`, renderCaseGallery(lane, theme)]),
   ]);
 }
 
