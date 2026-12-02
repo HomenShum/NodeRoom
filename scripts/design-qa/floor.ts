@@ -43,9 +43,19 @@ function parseTokens() {
 type Surface = { name: string; width: number; height: number; ready: string; open: (p: Page) => Promise<void> };
 const SURFACES: Surface[] = [
   {
+    // The full workspace. Above 980px a room opens chat-first by default, so this surface asks for
+    // the workspace explicitly; the status rail it waits for does not exist in the chat layout.
     name: "demo-room-desktop", width: 1440, height: 900, ready: "[data-testid='shell-bottom']",
     open: async (p) => {
-      await p.goto(`${BASE}/?mode=memory&surface=desktop&demo=QA${Date.now() % 99999}&name=Founder`, { waitUntil: "domcontentloaded" });
+      await p.goto(`${BASE}/?mode=memory&surface=desktop&layout=workspace&demo=QA${Date.now() % 99999}&name=Founder`, { waitUntil: "domcontentloaded" });
+      await startMemoryDemoIfNeeded(p);
+    },
+  },
+  {
+    // What a desktop visitor sees first: the chat-first default, with no layout parameter.
+    name: "demo-room-chat", width: 1440, height: 900, ready: "[data-testid='chat-composer']",
+    open: async (p) => {
+      await p.goto(`${BASE}/?mode=memory&surface=desktop&demo=QC${Date.now() % 99999}&name=Founder`, { waitUntil: "domcontentloaded" });
       await startMemoryDemoIfNeeded(p);
     },
   },
@@ -59,7 +69,8 @@ const SURFACES: Surface[] = [
   {
     name: "blank-room", width: 1280, height: 860, ready: "[data-testid='blank-room-state'], [data-testid='shell-bottom']",
     open: async (p) => {
-      await p.goto(`${BASE}/?mode=memory&surface=desktop&create=QA${Date.now() % 99999}&name=QA`, { waitUntil: "domcontentloaded" });
+      // layout=workspace: the blank-room state lives on the work surface, which the chat-first default keeps closed.
+      await p.goto(`${BASE}/?mode=memory&surface=desktop&layout=workspace&create=QA${Date.now() % 99999}&name=QA`, { waitUntil: "domcontentloaded" });
     },
   },
 ];

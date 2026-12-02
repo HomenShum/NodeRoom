@@ -176,6 +176,16 @@ Layout rules:
   status rails, icon buttons, counters, and cells so state changes do not
   resize the layout.
 
+### Default room layout (2026-11-29)
+
+- Above 980px the room opens in the chat layout by default: the conversation is
+  one centred column; the binder and the work surface open on demand.
+- The full workspace, with the stable regions listed above, is reached with
+  `?layout=workspace` or by turning off the "Chat-first layout" switch in Room
+  controls. The choice is remembered per browser (`noderoom:shellLayout:v1`).
+- The stable-region contract applies to the workspace layout. At 980px or
+  below the chat layout does not apply and the shell keeps its single-pane rule.
+
 ### Desktop notebook interior correction (2026-07-15)
 
 The dense Cloud shell geometry is authoritative for the notebook. The older
