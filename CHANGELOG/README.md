@@ -11,6 +11,7 @@ entries have not been invented or backfilled.
 
 - [Notebook capture](components/NotebookDigestWorkbench.md)
 - [Passive reference inbox](components/PassiveReferenceInbox.md)
+- [Room shell](components/RoomShell.md)
 
 ## Contracts
 
@@ -24,5 +25,9 @@ entries have not been invented or backfilled.
 
 - [Benchmark timeout budgets](qa/benchmark-timeout-budgets.md)
 - [NodeKit note reference proof](qa/nodekit-note-reference-proof.md)
+- [Chat-native reference set](qa/chat-native-reference-set.md)
+- [Temporal diligence reference](qa/temporal-diligence-reference.md)
+- [Proof board](qa/proof-board.md)
+- [Public lane: FinQA](qa/public-lane-finqa.md)
 
 See [TEMPLATE.md](TEMPLATE.md) before adding or editing a lane.

@@ -1,0 +1,75 @@
+id: obs-manus-home-1
+source:
+  url: https://mobbin.com/screens/957e5b49-2519-43dc-aa02-a8cc43899e59
+  app: Manus
+  surface: Home, before the first task
+  capturedVia: mobbin-live
+firstSeenAt: 2026-11-29
+lastVerifiedAt: 2026-11-29
+license:
+  pixelsStored: false
+  durableArtifact: facts-and-source-url-only
+
+facts:
+  - id: f1
+    kind: count
+    subject: text inputs on the page
+    property: count
+    value: 1
+    unit: inputs
+    locatorDescription: "Composer centred under the heading."
+
+  - id: f2
+    kind: relationship
+    subject: heading
+    property: content
+    value: "one question addressed to the user, with no product description"
+    locatorDescription: "Serif heading above the composer."
+
+  - id: f3
+    kind: count
+    subject: suggestion chips
+    property: count
+    value: 5
+    unit: chips
+    locatorDescription: "One row under the composer; the fifth is More."
+
+  - id: f4
+    kind: measurement
+    subject: navigation rail
+    property: share of viewport
+    value: 4
+    unit: percent
+    locatorDescription: "Icon-only rail on the left edge. Measured on a 768px-wide preview."
+
+  - id: f5
+    kind: count
+    subject: composer inner controls
+    property: count
+    value: 6
+    unit: controls
+    locatorDescription: "Three on the left, three on the right including send."
+
+  - id: f6
+    kind: count
+    subject: header controls on the right
+    property: count
+    value: 3
+    unit: controls
+    locatorDescription: "Notifications, credit count, avatar."
+
+problemTags:
+  - first-run-orientation
+  - single-entry-point
+intentTags:
+  - start-a-task-in-one-step
+layoutTags:
+  - centred-composer
+  - icon-rail
+interactionTags:
+  - none-observed-static-capture
+
+notRecorded:
+  - timing
+  - easing
+  - choreography

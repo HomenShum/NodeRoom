@@ -15,7 +15,9 @@ test("first-run onboarding keeps a fresh room usable without dismissing a modal"
       /* ignore */
     }
   });
-  await page.goto("/?mode=memory&surface=desktop", { waitUntil: "domcontentloaded" });
+  // layout=workspace: the first-run walkthrough dock belongs to the full workspace; the chat-first
+  // default opens without it (covered in chat-layout.spec.ts).
+  await page.goto("/?mode=memory&surface=desktop&layout=workspace", { waitUntil: "domcontentloaded" });
   await expect(page.getByTestId("start-demo-room")).toBeVisible({ timeout: 30_000 });
   await page.getByTestId("start-demo-room").click();
 

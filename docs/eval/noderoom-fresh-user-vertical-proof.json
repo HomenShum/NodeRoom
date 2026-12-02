@@ -1,60 +1,129 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-10-31T18:07:39Z",
+  "generatedAt": "2026-12-02T10:18:00Z",
   "producedBy": "agent-driven browser run against production, values transcribed from the rendered UI: headless Playwright fresh context for the cold-visitor probe, Claude in Chrome for the authenticated run",
   "environment": {
     "kind": "live-prod",
     "baseUrl": "https://noderoom.live",
     "roomId": "NRSDDEYWAZI",
     "roomData": "synthetic-guided-sample",
-    "entryPath": "cold: landing -> Try a sample room -> sample dialog -> sign-in gate -> GitHub login; authenticated: GitHub OAuth -> existing room via ?room=NRSDDEYWAZI"
+    "entryPath": "cold: landing -> Try a sample room -> sample dialog -> sign-in gate -> GitHub login; authenticated: existing room via ?room=NRSDDEYWAZI in the owner's Chrome"
   },
   "funnelProof": {
     "coldVisitorFunnel": true,
-    "coldVisitorProbe": "fresh headless Playwright context, 2026-10-31T03:57Z: landing -> 'Try a sample room' -> sample dialog -> 'Start sample room' -> 'Sign in to start a sample room' gate -> Continue with GitHub -> github.com login 'to continue to NodeRoom Production' (fresh-user-proof/github-redirect.png)",
+    "coldVisitorProbe": "fresh headless Playwright context, 2026-12-02T10:10Z: landing -> 'Try a sample room' -> sample dialog 'Explore a synthetic workspace' -> 'Start sample room' -> 'Sign in to start a sample room' gate -> Continue with GitHub -> github.com/login 'to continue to NodeRoom Production' (fresh-user-proof/github-redirect.png)",
     "oauthCallbackDeployment": "zealous-goshawk-766.convex.site",
-    "authenticatedEntry": "GitHub OAuth sign-in completed by the owner in their own Chrome (the agent typed no credentials); re-entered existing room NRSDDEYWAZI, no new room created"
+    "authenticatedEntry": "the owner's Chrome first showed 'Sign in to join this room'; the room then loaded in that browser. The agent did not click the sign-in control and typed no credentials. Re-entered existing room NRSDDEYWAZI, no new room created"
   },
   "freshUserRun": {
-    "sentAt": "2026-10-31T18:07:02Z",
+    "sentAt": "2026-12-02T10:15:50Z",
     "routeMode": "free",
     "routeControl": "visible picker: Adaptive (recommended) / Free / Top paid / Specific model; Free selected, composer showed Free $0",
     "routeRequested": "openrouter/free-auto",
-    "resolvedModel": "cohere/north-mini-code:free",
-    "runStatus": "completed with recovered steps",
-    "modelTurns": 4,
-    "toolCalls": 3,
-    "tools": ["read_notebook", "list_artifacts", "read_notebook"],
-    "recoveredToolErrors": [
-      { "tool": "read_notebook", "error": "artifact_not_notebook", "recoveredBy": "list_artifacts, then read_notebook retried ok" }
+    "resolvedModel": "not displayed: the run details and the trace strip show only openrouter/free",
+    "runStatus": "completed",
+    "modelTurns": 3,
+    "toolCalls": 2,
+    "tools": [
+      "list_artifacts",
+      "read_notebook"
     ],
-    "traceWallClockMs": 16700,
-    "traceSpans": 5,
-    "spanTimings": { "context.gather_x3": 375, "read_notebook_error": 110, "list_artifacts": 14, "read_notebook_retried_ok": 251 },
+    "recoveredToolErrors": [],
+    "traceWallClockMs": 25100,
+    "traceSpans": 4,
+    "spanTimings": {
+      "context.gather_x2": 282,
+      "list_artifacts": 39,
+      "read_notebook": 243
+    },
     "modelCostUsd": 0,
     "readOnly": true,
     "artifactChanges": 0,
-    "returnedBlockIds": ["legacy-dac84c29-1", "legacy-dac84c29-2", "legacy-dac84c29-3", "legacy-dac84c29-4", "legacy-dac84c29-5"],
+    "returnedBlockIds": [
+      "legacy-dac84c29-1",
+      "legacy-dac84c29-2",
+      "legacy-dac84c29-3",
+      "legacy-dac84c29-4",
+      "legacy-dac84c29-5"
+    ],
     "blockIdsMatchJulyBaseline": true,
-    "notebookVersionAfterRun": 1
+    "notebookVersionAfterRun": 1,
+    "runDetails": {
+      "job": "ks77j9asxyhb5xndzft3zh1k2x8kb2xf",
+      "runtime": "workflow",
+      "policy": "draft_first",
+      "slices": 1,
+      "modelCalls": 3,
+      "toolCalls": 2,
+      "mutations": 2,
+      "receipts": 0,
+      "attempts": "1. completed - openrouter/free - 25.1s"
+    }
   },
   "surfaceProof": {
-    "runTrace": "Room trace (42 events) opened from the room; selected run: 5 spans, wall-clock 16.7s, per-span durations recorded, version chip v246 -> v247 displayed",
-    "proofBundle": { "receiptId": "ce81a0e6", "artifacts": 9, "evidence": 0, "review": 16, "traces": 0 },
-    "reviewCenter": { "pending": 0, "edits": 0, "rebases": 0, "note": "honest zero — the run was read-only" },
-    "livePerformance": { "messages": 8, "human": 3, "agent": 5, "agentTraces": 0, "tools": 3, "costUsd": 0, "beforeRun": { "messages": 6, "runGroups": 1 } },
-    "entityGraph": { "view": "Entity lens", "nodes": 11, "edges": 18, "liveSessionGraphEntities": 0 }
+    "runTrace": "Room trace (42 events) opened from the room; selected run: 4 spans, wall-clock 25.1s, per-span durations recorded, version chip v246 -> v247 displayed",
+    "proofBundle": {
+      "receiptId": "ce81a0e6",
+      "artifacts": 9,
+      "evidence": 0,
+      "review": 16,
+      "traces": 0
+    },
+    "proofGraph": {
+      "nodes": 62,
+      "edges": 133,
+      "backedFacts": 0
+    },
+    "reviewCenter": {
+      "pending": 0,
+      "edits": 0,
+      "rebases": 0,
+      "note": "honest zero — the run was read-only"
+    },
+    "livePerformance": {
+      "messages": 10,
+      "human": 4,
+      "agent": 6,
+      "agentTraces": 0,
+      "tools": 2,
+      "costUsd": 0,
+      "summaryLine": "6 agent messages - 3 grouped runs - 0 traces",
+      "agentLane": "completed - openrouter/free-auto, 1/20 attempts",
+      "beforeRun": {
+        "messages": 8
+      }
+    },
+    "entityGraph": {
+      "view": "Entity lens",
+      "nodes": 11,
+      "edges": 18,
+      "liveSessionGraphEntities": 0
+    }
   },
   "observedDifferencesFromPreviousReceipt": [
-    "the agent's first read_notebook call failed with artifact_not_notebook before it recovered via list_artifacts (2026-08-29: no tool errors, 3 turns / 2 tools)",
-    "proof bundle reports 0 traces and live performance 0 agent traces, although the Run Trace view shows this run's 5 spans (2026-08-29: 8 traces / 1 agent trace)",
-    "proof bundle counts 9 artifacts (2026-08-29: 17)",
-    "the entity graph now renders a node graph (11 nodes, 18 edges) instead of the 2026-08-29 counter '2 entities · 0 edges · 8 events'"
+    "the run had no tool error: list_artifacts then read_notebook, 3 turns / 2 tools (2026-10-31: read_notebook failed once with artifact_not_notebook and recovered, 4 turns / 3 tools)",
+    "the resolved model is not displayed; the UI shows only openrouter/free (2026-10-31: cohere/north-mini-code:free)",
+    "trace wall-clock 25.1s over 4 spans (2026-10-31: 16.7s over 5 spans)",
+    "the Room trace header still reads 42 events and the version chip still reads v246 -> v247, the same values as on 2026-10-31, although this run was added",
+    "the run details list Mutations 2 while the review strip shows 0 changes and the notebook stayed at version 1",
+    "the proof bundle is unchanged (receipt ce81a0e6: 9 artifacts, 0 evidence, 16 review, 0 traces) and still reports 0 traces while the Run Trace view shows this run's spans"
   ],
   "scope": {
-    "reverifiedToday": ["cold-visitor funnel end to end", "free-route read-only agent run with trace receipts", "work-artifact proof bundle counts", "run-trace surface", "entity-graph surface", "review-center honest zeros"],
-    "notRerun": ["collaborative deck versioning", "notebook kernel bounded expression", "governed agent edit approval flow"],
+    "reverifiedToday": [
+      "cold-visitor funnel end to end",
+      "free-route read-only agent run with trace receipts",
+      "work-artifact proof bundle counts",
+      "run-trace surface",
+      "entity-graph surface",
+      "review-center honest zeros"
+    ],
+    "notRerun": [
+      "collaborative deck versioning",
+      "notebook kernel bounded expression",
+      "governed agent edit approval flow"
+    ],
     "note": "The 2026-07-12 receipt's deeper feature proofs stay retired from this claim; re-prove them individually if a surface claim needs them."
   },
-  "evidenceDir": ".qa/evidence/20261031-ui-endtoend/fresh-user-proof/"
+  "evidenceDir": ".qa/evidence/20261202-fresh-user-proof/",
+  "evidenceNote": "Cold-visitor screenshots are saved there (cold-landing, cold-sample-dialog, cold-signin-gate, github-redirect). The authenticated surfaces were read in the owner's browser and transcribed; no screenshots of them were saved."
 }
