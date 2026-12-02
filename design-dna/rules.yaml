@@ -154,14 +154,73 @@
     - the execution contains one task
     - task detail is authoritative only in another system
 
+- id: rule-8
+  statement: >
+    A screen whose job is to talk to an agent shows at most three columns:
+    navigation, the conversation, and one detail surface. The detail surface
+    is absent until an artifact or a run exists to fill it.
+  mechanismHypothesis: >
+    Each extra persistent region competes with the composer for the first
+    glance. If the detail column appears only when there is something in it,
+    its arrival itself tells the reader that the agent produced something.
+  confidence: medium
+  evidence:
+    - obs-chatgpt-deep-research-activity-1/f1
+    - obs-chatgpt-deep-research-activity-1/f2
+    - obs-langdock-canvas-1/f1
+    - obs-langdock-canvas-1/f2
+    - obs-dropbox-dash-canvas-1/f1
+    - obs-dropbox-dash-canvas-1/f2
+    - obs-manus-home-1/f1
+    - obs-zapier-central-chat-activity-1/f1
+  whyThisConfidence: >
+    Five products from different companies converge on the same column count,
+    and three of them give the detail surface 56-60 percent of the width. It
+    stays medium because every capture is static: none shows the moment the
+    detail surface opens, and no task-completion study was run.
+  appliesWhen:
+    - the reader's first action is to ask or instruct an agent
+    - the agent's output is a document, sheet or run that needs room to read
+  doesNotApplyWhen:
+    - several people are editing the same artifact live and need presence on it at all times
+    - the artifact, not the conversation, is where the reader starts (Semrush focus mode keeps the document primary: obs-semrush-focus-mode-1/f2)
+
+- id: rule-9
+  statement: >
+    While an agent run is in progress the composer stays enabled, and the
+    run's progress is one compact item inside the conversation with its
+    detail one click away.
+  mechanismHypothesis: >
+    A disabled composer tells the reader to wait and watch. A single in-thread
+    progress item keeps the place where they asked and the place where they
+    are answered the same, so a second question does not require finding
+    another panel.
+  confidence: low
+  evidence:
+    - obs-chatgpt-deep-research-activity-1/f4
+    - obs-chatgpt-deep-research-activity-1/f5
+    - obs-zapier-central-chat-activity-1/f3
+    - obs-langdock-canvas-1/f3
+  whyThisConfidence: >
+    Only one capture (ChatGPT) shows a run actually in progress with the
+    composer enabled. Zapier and Langdock show finished steps rendered in the
+    thread, which supports the placement half of the rule but not the
+    enabled-composer half.
+  appliesWhen:
+    - runs last long enough for the reader to think of a follow-up
+  doesNotApplyWhen:
+    - a second instruction would corrupt the run in progress and cannot be queued
+
 # --- Coverage, stated so a later reader does not mistake this for a survey ---
 coverage:
-  appsObserved: 4
-  surfacesObserved: 6
+  appsObserved: 10
+  surfacesObserved: 12
   surfacesAvailable: unknown
   note: >
     Rules 1-6 come from two Greptile surfaces. Rule 7 comes from two StackAI
-    execution surfaces. Airtable and Coinbase observations are retained as
+    execution surfaces. Rules 8-9 come from six chat-native agent surfaces
+    (ChatGPT, Langdock, Dropbox Dash, Zapier, Manus, Semrush) captured on
+    2026-11-29. Airtable and Coinbase observations are retained as
     facts but do not add another rule. No rule here is a cross-product norm.
   motionFacts: >
     None. Mobbin screens are static; timing, easing and choreography were not
