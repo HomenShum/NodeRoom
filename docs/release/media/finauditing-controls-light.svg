@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="896" viewBox="0 0 1280 896" role="img" aria-labelledby="fa-t fa-d">
+<title id="fa-t">FinAuditing with controls, unofficial</title><desc id="fa-d">FinRE: name the error that links two elements of a filing (440 cases · accuracy): Rule on the question's wording: no model, no filing, 100.0%; Agent with no filing, 80.2%; Agent, whole filing in the prompt, 96.4%; Agent, searching the filing with tools, 95.0%. The filing is not needed here. A three-line rule on the two concept names scores at least as high as every model run. FinSM: list the concepts in a filing that break an audit rule (330 cases · macro-F1, mean over the top 1, 5, 10 and 20): Agent with no filing, 0.0%; Agent, whole filing, the benchmark's own prompt, 9.9%; Same, plus one line saying how to write a pair, 43.4%. 283 of 330 gold answers are written axis=member, a form the benchmark's prompt never shows. 128 cases share a word-for-word identical prompt with a case that has a different answer.</desc>
+<rect width="1280" height="896" rx="16" fill="#fafafa"/><rect x="0.5" y="0.5" width="1279" height="895" rx="16" fill="none" stroke="#e2e5e9"/>
+<rect x="56" y="46" width="10" height="10" rx="2" fill="none" stroke="#D97757" stroke-width="2"/>
+<text x="78" y="56" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="15" letter-spacing="1.2" fill="#9c4f37">EXPLORATION LANE · UNOFFICIAL · RUN WITH CONTROLS</text>
+<text x="56" y="104" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="36" font-weight="700" fill="#111418">FinAuditing: what each score does and does not show</text>
+<text x="56" y="138" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="19" fill="#4b5563">Two public audit tasks over company XBRL filings. Grey rows are controls that should score badly on a sound test.</text>
+<line x1="56" y1="176" x2="1224" y2="176" stroke="#e2e5e9"/>
+<text x="56" y="214" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="22" font-weight="600" fill="#111418">FinRE: name the error that links two elements of a filing</text>
+<text x="56" y="238" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" fill="#636c77">440 cases · accuracy</text>
+<text x="56" y="279" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" fill="#4b5563">Rule on the question's wording: no model, no filing</text>
+<rect x="560" y="266" width="440" height="16" rx="4" fill="#e2e5e9"/>
+<rect x="560" y="266" width="440" height="16" rx="4" fill="#c3c8cf"/>
+<text x="1024" y="280" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="19" font-weight="700" fill="#111418">100.0%</text>
+<text x="1224" y="280" text-anchor="end" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" fill="#4b5563">440 of 440 · control</text>
+<text x="56" y="323" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" fill="#4b5563">Agent with no filing</text>
+<rect x="560" y="310" width="440" height="16" rx="4" fill="#e2e5e9"/>
+<rect x="560" y="310" width="353" height="16" rx="4" fill="#c3c8cf"/>
+<text x="1024" y="324" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="19" font-weight="700" fill="#111418">80.2%</text>
+<text x="1224" y="324" text-anchor="end" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" fill="#4b5563">353 of 440 · control</text>
+<text x="56" y="367" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" fill="#111418">Agent, whole filing in the prompt</text>
+<rect x="560" y="354" width="440" height="16" rx="4" fill="#e2e5e9"/>
+<rect x="560" y="354" width="424" height="16" rx="4" fill="#D97757"/>
+<text x="1024" y="368" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="19" font-weight="700" fill="#111418">96.4%</text>
+<text x="1224" y="368" text-anchor="end" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" fill="#4b5563">424 of 440</text>
+<text x="56" y="411" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" fill="#111418">Agent, searching the filing with tools</text>
+<rect x="560" y="398" width="440" height="16" rx="4" fill="#e2e5e9"/>
+<rect x="560" y="398" width="418" height="16" rx="4" fill="#D97757"/>
+<text x="1024" y="412" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="19" font-weight="700" fill="#111418">95.0%</text>
+<text x="1224" y="412" text-anchor="end" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" fill="#4b5563">418 of 440</text>
+<text x="56" y="464" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="16" fill="#9c4f37">The filing is not needed here. A three-line rule on the two concept names scores at least as high as every model run.</text>
+<line x1="56" y1="500" x2="1224" y2="500" stroke="#e2e5e9"/>
+<text x="56" y="538" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="22" font-weight="600" fill="#111418">FinSM: list the concepts in a filing that break an audit rule</text>
+<text x="56" y="562" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" fill="#636c77">330 cases · macro-F1, mean over the top 1, 5, 10 and 20</text>
+<text x="56" y="603" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" fill="#4b5563">Agent with no filing</text>
+<rect x="560" y="590" width="440" height="16" rx="4" fill="#e2e5e9"/>
+<rect x="560" y="590" width="3" height="16" rx="4" fill="#c3c8cf"/>
+<text x="1024" y="604" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="19" font-weight="700" fill="#111418">0.0%</text>
+<text x="1224" y="604" text-anchor="end" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" fill="#4b5563">0 of 330 exact · control</text>
+<text x="56" y="647" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" fill="#111418">Agent, whole filing, the benchmark's own prompt</text>
+<rect x="560" y="634" width="440" height="16" rx="4" fill="#e2e5e9"/>
+<rect x="560" y="634" width="44" height="16" rx="4" fill="#D97757"/>
+<text x="1024" y="648" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="19" font-weight="700" fill="#111418">9.9%</text>
+<text x="1224" y="648" text-anchor="end" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" fill="#4b5563">25 of 330 exact</text>
+<text x="56" y="691" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" fill="#111418">Same, plus one line saying how to write a pair</text>
+<rect x="560" y="678" width="440" height="16" rx="4" fill="#e2e5e9"/>
+<rect x="560" y="678" width="191" height="16" rx="4" fill="#D97757"/>
+<text x="1024" y="692" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="19" font-weight="700" fill="#111418">43.4%</text>
+<text x="1224" y="692" text-anchor="end" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" fill="#4b5563">52 of 330 exact</text>
+<text x="56" y="744" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="16" fill="#9c4f37">283 of 330 gold answers are written axis=member, a form the benchmark's prompt never shows.</text>
+<text x="56" y="768" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="16" fill="#9c4f37">128 cases share a word-for-word identical prompt with a case that has a different answer.</text>
+<line x1="56" y1="804" x2="1224" y2="804" stroke="#e2e5e9"/>
+<text x="56" y="842" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="16" fill="#4b5563">The benchmark's own metric definitions, ported; one run each; gpt-6.1-terra · medium, no API charge. The third task, FinMR, was not run.</text>
+<text x="56" y="868" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14" fill="#636c77">source: docs/eval/public-lanes/finauditing/*.json</text>
+</svg>

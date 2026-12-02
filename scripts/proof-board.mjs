@@ -251,9 +251,86 @@ export function renderCaseGallery(receipt, theme) {
   return `${out.join("\n")}\n`;
 }
 
+const FINAUDITING = `${PUBLIC_LANES}/finauditing`;
+
+/** The seven FinAuditing run receipts and the dataset audit, or null where that folder does not exist. */
+export function readFinauditing(dir = FINAUDITING) {
+  if (!existsSync(resolve(dir, "dataset-audit.json"))) return null;
+  const read = (name) => JSON.parse(readFileSync(resolve(dir, `${name}.json`), "utf8"));
+  return {
+    dir, audit: read("dataset-audit"),
+    finre: { rule: read("finre-rule"), blind: read("finre-blind"), full: read("finre-full"), search: read("finre-search") },
+    finsm: { blind: read("finsm-blind"), full: read("finsm-full"), told: read("finsm-full-format-told") },
+  };
+}
+
+/**
+ * The rows of the FinAuditing picture. A control is a run that should score badly if the task tests
+ * what it says it tests: no filing, or no model at all. Controls are drawn grey, agent runs in colour.
+ */
+export function finauditingPanels({ audit, finre, finsm }) {
+  const accuracy = (label, receipt, control) => ({ label, control, value: receipt.summary.accuracy, detail: `${int(receipt.summary.correct)} of ${int(receipt.summary.cases)}` });
+  const f1 = (label, receipt, control) => ({ label, control, value: receipt.summary.macroF1AtAvg, detail: `${int(receipt.summary.correct)} of ${int(receipt.summary.cases)} exact` });
+  const finreRows = [
+    accuracy("Rule on the question's wording: no model, no filing", finre.rule, true),
+    accuracy("Agent with no filing", finre.blind, true),
+    accuracy("Agent, whole filing in the prompt", finre.full, false),
+    accuracy("Agent, searching the filing with tools", finre.search, false),
+  ];
+  const ruleWins = finreRows.slice(1).every((row) => row.value <= finreRows[0].value);
+  return [
+    { title: "FinRE: name the error that links two elements of a filing", unit: `${int(finre.full.summary.cases)} cases · accuracy`, rows: finreRows,
+      reading: [ruleWins ? "The filing is not needed here. A three-line rule on the two concept names scores at least as high as every model run." : "A rule on the two concept names alone is shown for comparison with the model runs."] },
+    { title: "FinSM: list the concepts in a filing that break an audit rule", unit: `${int(finsm.full.summary.cases)} cases · macro-F1, mean over the top 1, 5, 10 and 20`,
+      rows: [f1("Agent with no filing", finsm.blind, true), f1("Agent, whole filing, the benchmark's own prompt", finsm.full, false), f1("Same, plus one line saying how to write a pair", finsm.told, false)],
+      reading: [`${int(audit.finsm.goldWrittenAsAxisEqualsMember)} of ${int(audit.finsm.cases)} gold answers are written axis=member, a form the benchmark's prompt never shows.`, `${int(audit.finsm.casesInThoseGroups)} cases share a word-for-word identical prompt with a case that has a different answer.`] },
+  ];
+}
+
+export function renderFinauditingControls(data, theme) {
+  const t = THEMES[theme];
+  const panels = finauditingPanels(data);
+  const W = 1280, X = 56, BAR_X = 560, BAR_W = 440, VALUE_X = 1024, RIGHT = W - X;
+  const HEAD = 176, PANEL_HEAD = 84, ROW = 44, PANEL_FOOT = 40, LINE = 24, FOOT = 92;
+  const H = HEAD + panels.reduce((sum, panel) => sum + PANEL_HEAD + panel.rows.length * ROW + PANEL_FOOT + panel.reading.length * LINE, 0) + FOOT;
+  const model = data.finre.full.model;
+  const out = [];
+  const summary = panels.map((panel) => `${panel.title} (${panel.unit}): ${panel.rows.map((row) => `${row.label}, ${pct(row.value)}`).join("; ")}. ${panel.reading.join(" ")}`).join(" ");
+  out.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="fa-t fa-d">`);
+  out.push(`<title id="fa-t">FinAuditing with controls, unofficial</title><desc id="fa-d">${esc(summary)}</desc>`);
+  out.push(`<rect width="${W}" height="${H}" rx="16" fill="${t.bg}"/><rect x="0.5" y="0.5" width="${W - 1}" height="${H - 1}" rx="16" fill="none" stroke="${t.line}"/>`);
+  out.push(`<rect x="${X}" y="46" width="10" height="10" rx="2" fill="none" stroke="${t.accent}" stroke-width="2"/>`);
+  out.push(`<text x="${X + 22}" y="56" font-family="${MONO}" font-size="15" letter-spacing="1.2" fill="${t.accentInk}">EXPLORATION LANE · UNOFFICIAL · RUN WITH CONTROLS</text>`);
+  out.push(`<text x="${X}" y="104" font-family="${SANS}" font-size="36" font-weight="700" fill="${t.ink}">FinAuditing: what each score does and does not show</text>`);
+  out.push(`<text x="${X}" y="138" font-family="${SANS}" font-size="19" fill="${t.muted}">Two public audit tasks over company XBRL filings. Grey rows are controls that should score badly on a sound test.</text>`);
+  let y = HEAD;
+  for (const panel of panels) {
+    out.push(`<line x1="${X}" y1="${y}" x2="${RIGHT}" y2="${y}" stroke="${t.line}"/>`);
+    out.push(`<text x="${X}" y="${y + 38}" font-family="${SANS}" font-size="22" font-weight="600" fill="${t.ink}">${esc(panel.title)}</text>`);
+    out.push(`<text x="${X}" y="${y + 62}" font-family="${SANS}" font-size="15" fill="${t.faint}">${esc(panel.unit)}</text>`);
+    panel.rows.forEach((row, i) => {
+      const ry = y + PANEL_HEAD + i * ROW;
+      out.push(`<text x="${X}" y="${ry + 19}" font-family="${SANS}" font-size="17" fill="${row.control ? t.muted : t.ink}">${esc(row.label)}</text>`);
+      out.push(`<rect x="${BAR_X}" y="${ry + 6}" width="${BAR_W}" height="16" rx="4" fill="${t.line}"/>`);
+      out.push(`<rect x="${BAR_X}" y="${ry + 6}" width="${Math.max(3, Math.round(row.value * BAR_W))}" height="16" rx="4" fill="${row.control ? t.wire : t.accent}"/>`);
+      out.push(`<text x="${VALUE_X}" y="${ry + 20}" font-family="${SANS}" font-size="19" font-weight="700" fill="${t.ink}">${esc(pct(row.value))}</text>`);
+      out.push(`<text x="${RIGHT}" y="${ry + 20}" text-anchor="end" font-family="${SANS}" font-size="15" fill="${t.muted}">${esc(row.detail)}${row.control ? " · control" : ""}</text>`);
+    });
+    const ny = y + PANEL_HEAD + panel.rows.length * ROW;
+    panel.reading.forEach((line, i) => out.push(`<text x="${X}" y="${ny + 28 + i * LINE}" font-family="${SANS}" font-size="16" fill="${t.accentInk}">${esc(line)}</text>`));
+    y = ny + PANEL_FOOT + panel.reading.length * LINE;
+  }
+  out.push(`<line x1="${X}" y1="${y}" x2="${RIGHT}" y2="${y}" stroke="${t.line}"/>`);
+  out.push(`<text x="${X}" y="${y + 38}" font-family="${SANS}" font-size="16" fill="${t.muted}">The benchmark's own metric definitions, ported; one run each; ${esc(model.name)} · ${esc(model.effort)}, ${model.apiCostUsd === 0 ? "no API charge" : esc(usd(model.apiCostUsd))}. The third task, FinMR, was not run.</text>`);
+  out.push(`<text x="${X}" y="${y + 64}" font-family="${MONO}" font-size="14" fill="${t.faint}">source: ${esc(data.dir)}/*.json</text>`);
+  out.push(`</svg>`);
+  return `${out.join("\n")}\n`;
+}
+
 /** Every generated image and its fresh content. The writer, `--check` and the test all use this one list. */
-export function boardOutputs(release, lanes = readPublicLanes()) {
+export function boardOutputs(release, lanes = readPublicLanes(), finauditing = readFinauditing()) {
   return Object.keys(THEMES).flatMap((theme) => [
+    ...(finauditing ? [[`docs/release/media/finauditing-controls-${theme}.svg`, renderFinauditingControls(finauditing, theme)]] : []),
     [`docs/release/media/proof-board-${theme}.svg`, renderProofBoard(release, theme)],
     [`docs/release/media/public-lanes-${theme}.svg`, renderPublicLanes(lanes, theme)],
     // A lane that keeps verdicts only (gallery: false) has nothing to show in a gallery.
