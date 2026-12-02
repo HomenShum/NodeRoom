@@ -144,20 +144,23 @@ describe("README proof board", () => {
     const [finre, finsm] = finauditingPanels(data) as Array<{ rows: Array<{ label: string; control: boolean; value: number; detail: string }>; reading: string[] }>;
     expect(finre.rows.map((row) => [row.control, row.detail])).toEqual([[true, "440 of 440"], [true, "353 of 440"], [false, "424 of 440"], [false, "418 of 440"]]);
     expect(finre.rows[2].value).toBe(data.finre.full.summary.accuracy);
-    expect(finsm.rows.map((row) => row.control)).toEqual([true, false, false]);
-    expect(finsm.rows.map((row) => row.value)).toEqual([0, data.finsm.full.summary.macroF1AtAvg, data.finsm.told.summary.macroF1AtAvg]);
+    expect(finsm.rows.map((row) => row.control)).toEqual([true, true, false, false]);
+    expect(finsm.rows.map((row) => row.value)).toEqual([data.audit.finsm.fixedListPerQuestionFittedOnTheAnswers.macroF1AtAvg, 0, data.finsm.full.summary.macroF1AtAvg, data.finsm.told.summary.macroF1AtAvg]);
+    // The no-filing run is described as what it was (an abstention), and a no-model row sits beside it.
+    expect(finsm.rows[1].label).toMatch(/empty list every time/);
+    expect(finsm.rows[0].value).toBeGreaterThan(finsm.rows[2].value); // the fitted list beats the agent on the benchmark's task text
     expect(finsm.reading.join(" ")).toContain("283 of 330");
     expect(finsm.reading.join(" ")).toContain("128 cases");
 
     const svg = renderFinauditingControls(data, "dark") as string;
-    for (const shown of ["100.0%", "80.2%", "96.4%", "95.0%", "9.9%", "43.4%", "UNOFFICIAL", "FinMR, was not run", "· control"]) expect(svg, shown).toContain(shown);
+    for (const shown of ["100.0%", "80.2%", "96.4%", "95.0%", "17.1%", "9.9%", "43.4%", "UNOFFICIAL", "FinMR, was not run", "· control", "our setting, not the benchmark's", "In this release"]) expect(svg, shown).toContain(shown);
     expect(svg).not.toMatch(/<animate|@keyframes|transition/); // a trust surface carries no motion
     expect(boardOutputs(release).map(([path]: string[]) => path)).toContain("docs/release/media/finauditing-controls-dark.svg");
   });
 
   it("says the wording rule wins on FinRE only while the receipts say so", () => {
     const data = readFinauditing();
-    expect(finauditingPanels(data)[0].reading[0]).toMatch(/^The filing is not needed here/);
+    expect(finauditingPanels(data)[0].reading[0]).toMatch(/^In this release the filing is not needed/);
     // If a later model run beat the rule, the sentence must stop claiming the filing is not needed.
     const better = { ...data, finre: { ...data.finre, rule: { ...data.finre.rule, summary: { ...data.finre.rule.summary, correct: 400, accuracy: 400 / 440 } } } };
     expect(finauditingPanels(better)[0].reading[0]).not.toMatch(/not needed/);
@@ -170,8 +173,20 @@ describe("README proof board", () => {
     expect(data.finsm.told.caveats.join(" ")).toMatch(/not the benchmark's/);
     for (const name of ["blind", "full", "search"]) expect(data.finre[name].annotations[0].text, name).toMatch(/answers all 440 FinRE cases correctly/);
     const readme = readFileSync("README.md", "utf8");
-    for (const said of ["answers all 440 cases", "424 with the whole filing", "418 searching it with tools", "353 with no filing", "0 of 330 without it", "283 of its 330", "9.9% macro-F1", "43.4%", "our setting, not the benchmark's", "FinMR, was not run"]) expect(readme, said).toContain(said);
-    expect(data.audit.finsm).toMatchObject({ cases: 330, distinctPrompts: 183, casesInThoseGroups: 128, exactAnswerCeiling: 270, goldWrittenAsAxisEqualsMember: 283, goldWrittenAsBareConcepts: 47, promptMentionsEqualsForm: 0 });
-    expect(data.audit.finre).toMatchObject({ cases: 440, distinctPrompts: 260, everyNameEndingPairHasOneLabel: true });
+    for (const said of ["In this release FinRE", "answers all 440 cases", "424 with the whole filing", "418 searching it with tools", "353 with no filing", "283 of 330", "9.9% macro-F1", "43.4%", "our setting, not the benchmark's", "does not show that FinSM needs the filing", "scores 17.1%", "FinMR, was not run"]) expect(readme, said).toContain(said);
+    expect(data.audit.finsm).toMatchObject({ cases: 330, distinctPrompts: 183, casesInThoseGroups: 128, exactAnswerCeiling: 270, goldWrittenAsAxisEqualsMember: 283, goldWrittenAsBareConcepts: 47, promptsContainingAnAxisEqualsMemberString: 0, promptsContainingOneOfTheirOwnGoldPairs: 0, pairQuestionsThatSayAxisMemberPairs: 283 });
+    expect(data.audit.finsm.fixedListPerQuestionFittedOnTheAnswers.macroF1AtAvg).toBeCloseTo(0.1708, 4);
+    expect(data.audit.finre).toMatchObject({ cases: 440, distinctPrompts: 260, distinctConceptPairs: 138, everyNameEndingPairHasOneLabel: true });
+
+    // The lane write-up's remaining claims each have a number in a committed file.
+    const checks = JSON.parse(readFileSync("docs/eval/public-lanes/finauditing/receipt-checks.json", "utf8"));
+    for (const [name, check] of Object.entries(checks.metricAgreement) as Array<[string, { largestDifference: number }]>) expect(check.largestDifference, name).toBeLessThan(1e-12);
+    expect(checks.finsmPlainRunOnPairCases).toMatchObject({ pairCases: 283, returnedAnEmptyList: 129, pairCasesWithAHitOnceTheFormWasTold: 201, ofThoseWhereThePlainRunHadNamedARightMember: 30, ofThoseWhereThePlainRunWasEmpty: 68 });
+    expect(checks.finsmPlainRunOnPairCases.macroF1AtAvgIfOnlyTheMemberHalfIsCompared).toBeCloseTo(0.157, 3);
+    expect(checks.repeatsInsideOneRun["finsm-full"]).toEqual({ promptsUsedByMoreThanOneCase: 79, ofThoseAnsweredMoreThanOneWay: 35 });
+    expect(checks.repeatsInsideOneRun["finre-blind"]).toEqual({ promptsUsedByMoreThanOneCase: 58, ofThoseAnsweredMoreThanOneWay: 24 });
+    expect(checks.rerunWithTheCommittedCode["finre-search"]).toMatchObject({ cases: 40, sameAnswerAsTheRecordedRun: 40 });
+    const lane = readFileSync("evals/public-lanes/finauditing/README.md", "utf8");
+    for (const said of ["15.7%, not 43.4%", "only 30 and had returned an\nempty list in 68", "132 of 330 cases", "35 of the 79", "24 of 58", "17.1% macro-F1 and a 61.1% hit rate", "138 distinct"]) expect(lane, said).toContain(said);
   });
 });

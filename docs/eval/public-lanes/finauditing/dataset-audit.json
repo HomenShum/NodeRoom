@@ -17,6 +17,7 @@
     "sharedPromptsWithDifferentGold": 0,
     "casesInThoseGroups": 0,
     "exactAnswerCeiling": 440,
+    "distinctConceptPairs": 138,
     "nameEndingsToLabel": [
       {
         "firstConceptEndsIn": "Axis",
@@ -62,7 +63,15 @@
     ],
     "goldWrittenAsAxisEqualsMember": 283,
     "goldWrittenAsBareConcepts": 47,
-    "promptMentionsEqualsForm": 0,
-    "promptOutputExample": "[\"us-gaap:Revenues\", \"us-gaap:OperatingIncomeLoss\"]"
+    "promptsContainingAnAxisEqualsMemberString": 0,
+    "promptsContainingOneOfTheirOwnGoldPairs": 0,
+    "pairQuestionsThatSayAxisMemberPairs": 283,
+    "promptOutputExample": "[\"us-gaap:Revenues\", \"us-gaap:OperatingIncomeLoss\"]",
+    "fixedListPerQuestionFittedOnTheAnswers": {
+      "note": "upper bound for answering with no filing; fitted on the reference answers, so not a fair method",
+      "hitRateAtAvg": 0.6106060606060606,
+      "recallAtAvg": 0.48152087824889217,
+      "macroF1AtAvg": 0.1707895371182026
+    }
   }
 }

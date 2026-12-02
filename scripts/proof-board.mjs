@@ -280,10 +280,20 @@ export function finauditingPanels({ audit, finre, finsm }) {
   const ruleWins = finreRows.slice(1).every((row) => row.value <= finreRows[0].value);
   return [
     { title: "FinRE: name the error that links two elements of a filing", unit: `${int(finre.full.summary.cases)} cases · accuracy`, rows: finreRows,
-      reading: [ruleWins ? "The filing is not needed here. A three-line rule on the two concept names scores at least as high as every model run." : "A rule on the two concept names alone is shown for comparison with the model runs."] },
+      reading: [ruleWins ? "In this release the filing is not needed. A three-line rule on the two concept names scores at least as high as every model run." : "A rule on the two concept names alone is shown for comparison with the model runs."] },
     { title: "FinSM: list the concepts in a filing that break an audit rule", unit: `${int(finsm.full.summary.cases)} cases · macro-F1, mean over the top 1, 5, 10 and 20`,
-      rows: [f1("Agent with no filing", finsm.blind, true), f1("Agent, whole filing, the benchmark's own prompt", finsm.full, false), f1("Same, plus one line saying how to write a pair", finsm.told, false)],
-      reading: [`${int(audit.finsm.goldWrittenAsAxisEqualsMember)} of ${int(audit.finsm.cases)} gold answers are written axis=member, a form the benchmark's prompt never shows.`, `${int(audit.finsm.casesInThoseGroups)} cases share a word-for-word identical prompt with a case that has a different answer.`] },
+      rows: [
+        // Fitted on the reference answers, so an upper bound for "no filing", not a fair method.
+        { label: "One fixed list per question, fitted on the answers: no model", control: true, value: audit.finsm.fixedListPerQuestionFittedOnTheAnswers.macroF1AtAvg, detail: "fitted" },
+        f1(finsm.blind.summary.emptyPredictions === finsm.blind.summary.cases ? "Agent with no filing: it gave an empty list every time" : "Agent with no filing", finsm.blind, true),
+        f1("Agent, whole filing, the benchmark's task text", finsm.full, false),
+        f1("Same, plus one line saying how to write a pair", finsm.told, false),
+      ],
+      reading: [
+        `${int(audit.finsm.goldWrittenAsAxisEqualsMember)} of ${int(audit.finsm.cases)} gold answers are written axis=member, a form that appears nowhere in what the agent is shown.`,
+        "The added line changed what the agent looked for, not only how it wrote the answer. It is our setting, not the benchmark's.",
+        `${int(audit.finsm.casesInThoseGroups)} cases share a word-for-word identical prompt with a case that has a different answer.`,
+      ] },
   ];
 }
 
@@ -302,7 +312,7 @@ export function renderFinauditingControls(data, theme) {
   out.push(`<rect x="${X}" y="46" width="10" height="10" rx="2" fill="none" stroke="${t.accent}" stroke-width="2"/>`);
   out.push(`<text x="${X + 22}" y="56" font-family="${MONO}" font-size="15" letter-spacing="1.2" fill="${t.accentInk}">EXPLORATION LANE · UNOFFICIAL · RUN WITH CONTROLS</text>`);
   out.push(`<text x="${X}" y="104" font-family="${SANS}" font-size="36" font-weight="700" fill="${t.ink}">FinAuditing: what each score does and does not show</text>`);
-  out.push(`<text x="${X}" y="138" font-family="${SANS}" font-size="19" fill="${t.muted}">Two public audit tasks over company XBRL filings. Grey rows are controls that should score badly on a sound test.</text>`);
+  out.push(`<text x="${X}" y="138" font-family="${SANS}" font-size="19" fill="${t.muted}">Two public audit tasks over company XBRL filings. Grey rows are controls: runs with no filing, or with no model at all.</text>`);
   let y = HEAD;
   for (const panel of panels) {
     out.push(`<line x1="${X}" y1="${y}" x2="${RIGHT}" y2="${y}" stroke="${t.line}"/>`);
