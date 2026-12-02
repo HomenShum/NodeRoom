@@ -2592,7 +2592,10 @@ export function Chat({ roomId, me, channel, variant, agentName, activeArtifactId
             )}
             {contextualPrompts.length > 0 && (
               <span className="ai-scope r-composer-suggestions">
-                {contextualPrompts.map((prompt) => (
+                {/* Offer three starting points where the room has them: the prompts for what is
+                    open, then the general ones not already listed. Never more than three unless
+                    the context itself supplies more. */}
+                {[...contextualPrompts, ...NODEAGENT_PROMPTS.filter((general) => !contextualPrompts.some((prompt) => prompt.insert === general.insert))].slice(0, Math.max(3, contextualPrompts.length)).map((prompt) => (
                   <Suggestion key={prompt.insert} suggestion={prompt.label} onClick={() => applyComposerPrompt(prompt.insert)} />
                 ))}
               </span>

@@ -1,0 +1,84 @@
+id: obs-chatgpt-deep-research-activity-1
+source:
+  url: https://mobbin.com/screens/b045e2cd-4f54-424a-97f6-4c5954f0c1e1
+  app: ChatGPT
+  surface: Deep research run with the activity panel open
+  capturedVia: mobbin-live
+firstSeenAt: 2026-11-29
+lastVerifiedAt: 2026-11-29
+license:
+  pixelsStored: false
+  durableArtifact: facts-and-source-url-only
+
+facts:
+  - id: f1
+    kind: count
+    subject: page columns
+    property: count
+    value: 3
+    unit: columns
+    locatorDescription: "Left chat list, centre conversation, right activity panel."
+
+  - id: f2
+    kind: measurement
+    subject: column widths
+    property: share of viewport, left to right
+    value: "17 / 56 / 27"
+    unit: percent
+    locatorDescription: "Sidebar edge at the chat list; panel edge left of the Activity tab. Measured on a 768px-wide preview."
+
+  - id: f3
+    kind: count
+    subject: activity panel tabs
+    property: count
+    value: 2
+    unit: tabs
+    locatorDescription: "Segmented control at the panel top: Activity, Sources."
+
+  - id: f4
+    kind: relationship
+    subject: run progress
+    property: placement
+    value: "one card inside the conversation holds a title, a progress bar, a source count and a stop button"
+    locatorDescription: "Card under the assistant's second paragraph."
+
+  - id: f5
+    kind: relationship
+    subject: composer during a run
+    property: state
+    value: "enabled, with a dismissible hint above it inviting a second question while the run continues"
+    locatorDescription: "Hint titled Multitasking directly above the Ask anything field."
+
+  - id: f6
+    kind: count
+    subject: activity panel footer buttons
+    property: count
+    value: 2
+    unit: buttons
+    locatorDescription: "Stop and Update at the bottom of the right panel."
+
+  - id: f7
+    kind: count
+    subject: header controls right of the title
+    property: count
+    value: 2
+    unit: controls
+    locatorDescription: "Share and an overflow button, top right of the conversation column."
+
+problemTags:
+  - long-running-agent-visibility
+  - keep-chat-usable-during-work
+intentTags:
+  - watch-a-run-without-leaving-the-conversation
+  - ask-a-second-question-mid-run
+layoutTags:
+  - three-column
+  - inline-progress-card
+  - detail-on-demand-panel
+interactionTags:
+  - none-observed-static-capture
+
+notRecorded:
+  - timing
+  - easing
+  - choreography

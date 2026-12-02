@@ -334,6 +334,9 @@ function officialResult(item: ProofReleaseInputs["officialScores"][number]) {
     completed,
     unit: item.unit,
     outputCoverage: `${number(item.output?.outputTaskCount)}/${number(item.output?.officialTaskCount)}`,
+    // How the scored outputs were made, in the output manifest's own words. When this says
+    // "baseline" or "scaffold", the lane scored an unchanged or placeholder output, not agent work.
+    scoredOutputPolicy: String(item.output?.generationPolicy ?? ""),
     model: String(accepted.judgeModel ?? ""),
     provider: String(accepted.provider ?? ""),
     providerCostUsd: round(cost, 8),
@@ -372,6 +375,11 @@ function buildFindings(spreadsheets: Array<JsonRecord>, external: Array<JsonReco
   ];
 }
 
+/** True when a lane's own output manifest says its scored outputs were a baseline or scaffold. */
+function isBaselineOutput(item: { scoredOutputPolicy?: unknown }): boolean {
+  return /baseline|scaffold/i.test(String(item.scoredOutputPolicy ?? ""));
+}
+
 export function renderReadmeProofRelease(bundle: ProofReleaseBundle): string {
   const status = bundle.publication.publishable
     ? "`certified` - all required receipts and the persisted gate pass"
@@ -380,8 +388,9 @@ export function renderReadmeProofRelease(bundle: ProofReleaseBundle): string {
     `| ${item.title} | ${item.cases}/${item.cases} | ${spreadsheetMetricText(item)} | [JSON](${item.officialReceipt ?? item.receipt}) |`,
   );
   const externalRows = bundle.results.external.map((item) =>
-    `| ${item.title} | ${item.completed}/${item.expected} ${item.unit} | ${item.status === "scored" ? `${item.primaryMetric.label}: ${format(item.primaryMetric.value)}; cost $${format(item.providerCostUsd, 6)}` : "Not claimed"} | [JSON](${item.receipt}) |`,
+    `| ${item.title} | ${item.completed}/${item.expected} ${item.unit} | ${item.status === "scored" ? `${item.primaryMetric.label}: ${format(item.primaryMetric.value)}; cost $${format(item.providerCostUsd, 6)}${isBaselineOutput(item) ? "; **baseline output, no agent run**" : ""}` : "Not claimed"} | [JSON](${item.receipt}) |`,
   );
+  const baselineLanes = bundle.results.external.filter((item) => item.status === "scored" && isBaselineOutput(item)).map((item) => item.title);
   const personaTables: string[] = [];
   for (let index = 0; index < bundle.results.personaDogfood.personas.length; index += 3) {
     const group = bundle.results.personaDogfood.personas.slice(index, index + 3);
@@ -406,6 +415,7 @@ export function renderReadmeProofRelease(bundle: ProofReleaseBundle): string {
     ...externalRows,
     "",
     "> Honest boundary: a completed task receipt proves the model produced a candidate and reached the scorer. It does not mean the candidate passed. Proxy judges never become official scores.",
+    ...(baselineLanes.length ? ["", `> Baseline lanes (${baselineLanes.join(", ")}): the scored outputs were an unchanged or placeholder baseline, as each lane's output manifest under \`docs/eval/proofloop-official-outputs/\` states. Those rows show that the scoring pipeline runs end to end, not what the agent can do.`] : []),
     "",
     "[![Storyboarded NodeRoom proof release](episodes/noderoom-proof-release-v1/renders/teaser.gif)](episodes/noderoom-proof-release-v1/renders/short.mp4)",
     "",

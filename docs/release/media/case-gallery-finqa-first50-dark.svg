@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="692" viewBox="0 0 1280 692" role="img" aria-labelledby="cg-t cg-d">
+<title id="cg-t">FinQA (public test, first 50): every case</title><desc id="cg-d">43 of 50 correct. Missed: SYY/2006/page_71.pdf-1 (reference 6.76%, agent said 8.61%); PNC/2012/page_68.pdf-2 (reference -8.42%, agent said Cannot be determined; the excerpt does not provide values f…); AMT/2016/page_49.pdf-1 (reference 9.30%, agent said -8.51%); DG/2005/page_44.pdf-2 (reference 5.8, agent said 2.1); ALXN/2016/page_153.pdf-2 (reference 113.60%, agent said 68.69%); PNC/2012/page_65.pdf-4 (reference 61545, agent said 50685 million); ABMD/2008/page_86.pdf-1 (reference 112, agent said Fiscal 2007 settlements are not provided in the excerpt, so…).</desc>
+<rect width="1280" height="692" rx="16" fill="#101317"/><rect x="0.5" y="0.5" width="1279" height="691" rx="16" fill="none" stroke="#262c33"/>
+<rect x="56" y="46" width="10" height="10" rx="2" fill="none" stroke="#D97757" stroke-width="2"/>
+<text x="78" y="56" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="15" letter-spacing="1.2" fill="#EC9C82">CASE GALLERY · UNOFFICIAL</text>
+<text x="56" y="104" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="36" font-weight="700" fill="#f3f4f6">FinQA: every case, and every miss</text>
+<text x="56" y="138" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="19" fill="#a7afb9">First 50 cases in file order. One cell per case; the misses are listed in full below.</text>
+<rect x="56.0" y="176" width="18" height="18" rx="3" fill="#D97757"/>
+<rect x="79.4" y="176" width="18" height="18" rx="3" fill="#D97757"/>
+<rect x="102.7" y="176" width="18" height="18" rx="3" fill="#D97757"/>
+<rect x="126.1" y="176" width="18" height="18" rx="3" fill="#D97757"/>
+<rect x="149.4" y="176" width="18" height="18" rx="3" fill="#D97757"/>
+<rect x="173.8" y="177" width="16" height="16" rx="3" fill="none" stroke="#f3f4f6" stroke-width="2"/>
+<rect x="196.2" y="176" width="18" height="18" rx="3" fill="#D97757"/>
+<rect x="219.5" y="176" width="18" height="18" rx="3" fill="#D97757"/>
+<rect x="242.9" y="176" width="18" height="18" rx="3" fill="#D97757"/>
+<rect x="266.2" y="176" width="18" height="18" rx="3" fill="#D97757"/>
+<rect x="289.6" y="176" width="18" height="18" rx="3" fill="#D97757"/>
+<rect x="313.0" y="176" width="18" height="18" rx="3" fill="#D97757"/>
+<rect x="336.3" y="176" width="18" height="18" rx="3" fill="#D97757"/>
+<rect x="359.7" y="176" width="18" height="18" rx="3" fill="#D97757"/>
+<rect x="383.0" y="176" width="18" height="18" rx="3" fill="#D97757"/>
+<rect x="406.4" y="176" width="18" height="18" rx="3" fill="#D97757"/>
+<rect x="429.8" y="176" width="18" height="18" rx="3" fill="#D97757"/>
+<rect x="453.1" y="176" width="18" height="18" rx="3" fill="#D97757"/>
+<rect x="476.5" y="176" width="18" height="18" rx="3" fill="#D97757"/>
+<rect x="499.8" y="176" width="18" height="18" rx="3" fill="#D97757"/>
+<rect x="524.2" y="177" width="16" height="16" rx="3" fill="none" stroke="#f3f4f6" stroke-width="2"/>
+<rect x="546.6" y="176" width="18" height="18" rx="3" fill="#D97757"/>
+<rect x="570.9" y="177" width="16" height="16" rx="3" fill="none" stroke="#f3f4f6" stroke-width="2"/>
+<rect x="593.3" y="176" width="18" height="18" rx="3" fill="#D97757"/>
+<rect x="616.6" y="176" width="18" height="18" rx="3" fill="#D97757"/>
+<rect x="640.0" y="176" width="18" height="18" rx="3" fill="#D97757"/>
+<rect x="663.4" y="176" width="18" height="18" rx="3" fill="#D97757"/>
+<rect x="686.7" y="176" width="18" height="18" rx="3" fill="#D97757"/>
+<rect x="711.1" y="177" width="16" height="16" rx="3" fill="none" stroke="#f3f4f6" stroke-width="2"/>
+<rect x="734.4" y="177" width="16" height="16" rx="3" fill="none" stroke="#f3f4f6" stroke-width="2"/>
+<rect x="756.8" y="176" width="18" height="18" rx="3" fill="#D97757"/>
+<rect x="780.2" y="176" width="18" height="18" rx="3" fill="#D97757"/>
+<rect x="803.5" y="176" width="18" height="18" rx="3" fill="#D97757"/>
+<rect x="826.9" y="176" width="18" height="18" rx="3" fill="#D97757"/>
+<rect x="851.2" y="177" width="16" height="16" rx="3" fill="none" stroke="#f3f4f6" stroke-width="2"/>
+<rect x="874.6" y="177" width="16" height="16" rx="3" fill="none" stroke="#f3f4f6" stroke-width="2"/>
+<rect x="897.0" y="176" width="18" height="18" rx="3" fill="#D97757"/>
+<rect x="920.3" y="176" width="18" height="18" rx="3" fill="#D97757"/>
+<rect x="943.7" y="176" width="18" height="18" rx="3" fill="#D97757"/>
+<rect x="967.0" y="176" width="18" height="18" rx="3" fill="#D97757"/>
+<rect x="990.4" y="176" width="18" height="18" rx="3" fill="#D97757"/>
+<rect x="1013.8" y="176" width="18" height="18" rx="3" fill="#D97757"/>
+<rect x="1037.1" y="176" width="18" height="18" rx="3" fill="#D97757"/>
+<rect x="1060.5" y="176" width="18" height="18" rx="3" fill="#D97757"/>
+<rect x="1083.8" y="176" width="18" height="18" rx="3" fill="#D97757"/>
+<rect x="1107.2" y="176" width="18" height="18" rx="3" fill="#D97757"/>
+<rect x="1130.6" y="176" width="18" height="18" rx="3" fill="#D97757"/>
+<rect x="1153.9" y="176" width="18" height="18" rx="3" fill="#D97757"/>
+<rect x="1177.3" y="176" width="18" height="18" rx="3" fill="#D97757"/>
+<rect x="1200.6" y="176" width="18" height="18" rx="3" fill="#D97757"/>
+<rect x="56" y="216" width="12" height="12" rx="2" fill="#D97757"/><text x="76" y="227" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" fill="#a7afb9">correct, 43</text>
+<rect x="187" y="217" width="10" height="10" rx="2" fill="none" stroke="#f3f4f6" stroke-width="2"/><text x="206" y="227" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" fill="#a7afb9">missed, 7</text>
+<text x="56" y="302" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="13" letter-spacing="1" fill="#8d96a1">CASE</text>
+<text x="292" y="302" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="13" letter-spacing="1" fill="#8d96a1">QUESTION</text>
+<text x="826" y="302" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="13" letter-spacing="1" fill="#8d96a1">REFERENCE</text>
+<text x="956" y="302" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="13" letter-spacing="1" fill="#8d96a1">AGENT SAID</text>
+<line x1="56" y1="320" x2="1224" y2="320" stroke="#262c33"/>
+<text x="56" y="346" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14" fill="#a7afb9">SYY/2006 p.71-1</text>
+<text x="292" y="346" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" fill="#f3f4f6">what was the percentage change in total rental expense under operating…</text>
+<text x="826" y="346" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14" fill="#f3f4f6">6.76%</text>
+<text x="956" y="346" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14" fill="#EC9C82">8.61%</text>
+<line x1="56" y1="360" x2="1224" y2="360" stroke="#262c33"/>
+<text x="56" y="386" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14" fill="#a7afb9">PNC/2012 p.68-2</text>
+<text x="292" y="386" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" fill="#f3f4f6">what was the percentage change in the commercial mortgage loans designa…</text>
+<text x="826" y="386" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14" fill="#f3f4f6">-8.42%</text>
+<text x="956" y="386" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14" fill="#EC9C82">Cannot be determined; the exce…</text>
+<line x1="56" y1="400" x2="1224" y2="400" stroke="#262c33"/>
+<text x="56" y="426" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14" fill="#a7afb9">AMT/2016 p.49-1</text>
+<text x="292" y="426" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" fill="#f3f4f6">for the quarter ended march 312015 what was the percentage change in th…</text>
+<text x="826" y="426" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14" fill="#f3f4f6">9.30%</text>
+<text x="956" y="426" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14" fill="#EC9C82">-8.51%</text>
+<line x1="56" y1="440" x2="1224" y2="440" stroke="#262c33"/>
+<text x="56" y="466" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14" fill="#a7afb9">DG/2005 p.44-2</text>
+<text x="292" y="466" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" fill="#f3f4f6">what was the total impairment costs recorded from 2003 to 2005 in milli…</text>
+<text x="826" y="466" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14" fill="#f3f4f6">5.8</text>
+<text x="956" y="466" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14" fill="#EC9C82">2.1</text>
+<line x1="56" y1="480" x2="1224" y2="480" stroke="#262c33"/>
+<text x="56" y="506" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14" fill="#a7afb9">ALXN/2016 p.153-2</text>
+<text x="292" y="506" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" fill="#f3f4f6">what is the borrowing under the term loan facility as a percentage of t…</text>
+<text x="826" y="506" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14" fill="#f3f4f6">113.60%</text>
+<text x="956" y="506" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14" fill="#EC9C82">68.69%</text>
+<line x1="56" y1="520" x2="1224" y2="520" stroke="#262c33"/>
+<text x="56" y="546" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14" fill="#a7afb9">PNC/2012 p.65-4</text>
+<text x="292" y="546" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" fill="#f3f4f6">what would the fair value of total securities available for sale be wit…</text>
+<text x="826" y="546" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14" fill="#f3f4f6">61545</text>
+<text x="956" y="546" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14" fill="#EC9C82">50685 million</text>
+<line x1="56" y1="560" x2="1224" y2="560" stroke="#262c33"/>
+<text x="56" y="586" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14" fill="#a7afb9">ABMD/2008 p.86-1</text>
+<text x="292" y="586" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" fill="#f3f4f6">assuming the same level of settlements as in fiscal 2007 , what would b…</text>
+<text x="826" y="586" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14" fill="#f3f4f6">112</text>
+<text x="956" y="586" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14" fill="#EC9C82">Fiscal 2007 settlements are no…</text>
+<line x1="56" y1="600" x2="1224" y2="600" stroke="#262c33"/>
+<text x="56" y="638" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="16" fill="#a7afb9">Scored by numeric match on the stated final answer, not the official metric. Questions: FinQA, MIT license.</text>
+<text x="56" y="664" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="14" fill="#8d96a1">source: docs/eval/public-lanes/finqa-first50.json</text>
+</svg>

@@ -1,0 +1,66 @@
+id: obs-semrush-focus-mode-1
+source:
+  url: https://mobbin.com/screens/d5fa9c73-0fbd-4b6e-9d7a-b7fa36e54a2c
+  app: Semrush
+  surface: Editor in focus mode with AI chat
+  capturedVia: mobbin-live
+firstSeenAt: 2026-11-29
+lastVerifiedAt: 2026-11-29
+license:
+  pixelsStored: false
+  durableArtifact: facts-and-source-url-only
+
+facts:
+  - id: f1
+    kind: relationship
+    subject: focus mode
+    property: exit
+    value: "a labelled Exit focus mode control is the first item in the top bar"
+    locatorDescription: "Top-left corner."
+
+  - id: f2
+    kind: measurement
+    subject: column widths
+    property: share of viewport, left to right
+    value: "65 / 27 / 8"
+    unit: percent
+    locatorDescription: "Document, AI chat panel, vertical tool strip. Measured on a 768px-wide preview."
+
+  - id: f3
+    kind: count
+    subject: tool strip items
+    property: count
+    value: 4
+    unit: items
+    locatorDescription: "Vertical icons with labels on the far right; AI chat is selected."
+
+  - id: f4
+    kind: count
+    subject: suggestion chips above the composer
+    property: count
+    value: 4
+    unit: chips
+    locatorDescription: "Titles, Introductions, AI Image, Structure."
+
+  - id: f5
+    kind: relationship
+    subject: AI chat panel header
+    property: controls
+    value: "a collapse chevron at the panel edge and a Clear chat control"
+    locatorDescription: "Header row of the AI chat panel."
+
+problemTags:
+  - reduce-chrome-on-demand
+  - document-first-with-assistant
+intentTags:
+  - write-with-less-interface
+layoutTags:
+  - focus-mode
+  - right-assistant-panel
+interactionTags:
+  - none-observed-static-capture
+
+notRecorded:
+  - timing
+  - easing
+  - choreography

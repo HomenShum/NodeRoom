@@ -9,7 +9,9 @@ on:
 
 jobs:
   refresh:
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest moved to 26.04, where Playwright 1.60 cannot install Chromium.
+    # Return to ubuntu-latest once @playwright/test supports that image.
+    runs-on: ubuntu-24.04
     env:
       QA_BASE_URL: http://localhost:5301
     steps:

@@ -1,11 +1,11 @@
 {
   "schema": "noderoom-proof-release-v1",
-  "generatedAt": "2026-07-12T19:24:22.630Z",
+  "generatedAt": "2026-11-30T00:04:24.167Z",
   "releaseId": "noderoom-proof-release-2026-07",
   "product": {
     "name": "NodeRoom",
     "version": "0.1.1",
-    "gitCommit": "d6d005bef4695f445860dd3d01bb75f3cf272075"
+    "gitCommit": "f6edece7abb8f8d059f6e31f82d220ce544687db"
   },
   "publication": {
     "status": "certified",
@@ -192,6 +192,7 @@
         "completed": 332,
         "unit": "FinMR rows",
         "outputCoverage": "0/1102",
+        "scoredOutputPolicy": "Deterministic low-information baseline predictions; sufficient to prove JSONL exporter shape, not an official model score claim.",
         "model": "gpt-5-mini",
         "provider": "openai",
         "providerCostUsd": 0.04181175,
@@ -211,6 +212,7 @@
         "completed": 38,
         "unit": "cases",
         "outputCoverage": "38/38",
+        "scoredOutputPolicy": "No-provider local scaffold: deterministic source-workbook baseline where available, blank workbook fallback otherwise. This proves case-folder/export coverage only and is not an official model score claim.",
         "model": "google/gemini-3-flash-preview",
         "provider": "google",
         "providerCostUsd": 6.67212,
@@ -230,6 +232,7 @@
         "completed": 172,
         "unit": "tasks",
         "outputCoverage": "172/172",
+        "scoredOutputPolicy": "No-op source-workbook baseline regenerated non-destructively; existing upstream content parts were preserved.",
         "model": "gpt-5-mini",
         "provider": "openai",
         "providerCostUsd": 1.368019,
@@ -509,7 +512,7 @@
   ],
   "versions": {
     "nodeRoom": "0.1.1",
-    "gitCommit": "d6d005bef4695f445860dd3d01bb75f3cf272075",
+    "gitCommit": "f6edece7abb8f8d059f6e31f82d220ce544687db",
     "candidateAndJudgeModels": [
       "openai/gpt-oss-20b:free",
       "gpt-5.4-nano",

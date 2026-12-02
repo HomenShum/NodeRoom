@@ -69,6 +69,7 @@ export const uiContract = {
     name: "NodeRoom",
     prodUrl: "https://noderoom.live",
     notes: [
+      "Above 980px a room opens in the chat layout by default (conversation only; binder and work surface on demand). The room elements and journeys below are declared against the full workspace, reached with ?layout=workspace or by turning off the 'Chat-first layout' switch in Room controls.",
       "Rooms are live and sign-in gated: create-room starts one, join-room-code joins one by its six-character code.",
       "Viewports <=760px auto-rewrite to #mobile (a distinct surface); pass ?surface=desktop to opt out.",
       "Desktop shell is dark-first via data-theme on <html>; mobile themes itself.",
