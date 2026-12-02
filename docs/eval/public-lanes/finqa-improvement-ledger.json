@@ -1,0 +1,2482 @@
+{
+  "schema": "noderoom.harness-improvement-ledger.v1",
+  "what": "The agent proposes revisions to its own instructions from its dev-split failures. A proposal is kept only if it beats the current instructions on a validation split by more than run-to-run noise, and adopted only if it is no worse on an untouched test split.",
+  "dataset": {
+    "name": "FinQA",
+    "file": "dataset/test.json",
+    "sha256": "831dbfb2e785dbc227f895ce3f24046433467aec67b09db2bd6ac7692a8a30dc",
+    "license": "MIT"
+  },
+  "splits": {
+    "dev": [
+      0,
+      50
+    ],
+    "validation": [
+      50,
+      110
+    ],
+    "test": [
+      110,
+      190
+    ],
+    "selection": "contiguous ranges in file order; nothing chosen by hand"
+  },
+  "model": {
+    "name": "gpt-6.1-terra",
+    "effort": "medium",
+    "route": "codex exec through a signed-in subscription CLI, read-only sandbox",
+    "apiCostUsd": 0,
+    "role": "the same model answers the questions and proposes the revisions"
+  },
+  "scorer": {
+    "name": "numeric match on the stated final answer",
+    "official": false,
+    "tolerance": 0.01
+  },
+  "gate": {
+    "minNetGain": 2,
+    "rule": "promote when wins minus losses on validation is at least max(minNetGain, noise + 1)",
+    "noiseFloor": {
+      "paired": {
+        "wins": 0,
+        "losses": 0,
+        "both": 44,
+        "neither": 16,
+        "void": 0,
+        "net": 0
+      },
+      "net": 0,
+      "how": "the generation 0 instructions run twice on the validation split"
+    },
+    "maxVoidShare": 0.1,
+    "guard": "reply-protocol lines intact; length cap; no failed case's ticker, page, question or reference answer"
+  },
+  "baseline": {
+    "generation": 0,
+    "hash": "91ab9033c8901aa7",
+    "dev": {
+      "cases": 50,
+      "correct": 43,
+      "runFailures": 0,
+      "modelCalls": 140,
+      "perCase": [
+        {
+          "id": "ETR/2016/page_23.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "INTC/2015/page_41.pdf-4",
+          "correct": true
+        },
+        {
+          "id": "ADI/2011/page_61.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "FIS/2010/page_70.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "MAS/2017/page_27.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "SYY/2006/page_71.pdf-1",
+          "correct": false
+        },
+        {
+          "id": "AES/2010/page_227.pdf-3",
+          "correct": true
+        },
+        {
+          "id": "GS/2015/page_188.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "MO/2016/page_19.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "CMCSA/2015/page_112.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "STT/2007/page_111.pdf-3",
+          "correct": true
+        },
+        {
+          "id": "UAA/2016/page_42.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "GIS/2018/page_110.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "JKHY/2019/page_18.pdf-3",
+          "correct": true
+        },
+        {
+          "id": "AWK/2014/page_121.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "MRO/2011/page_108.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "RCL/2012/page_75.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "ETR/2017/page_372.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "ADBE/2008/page_89.pdf-3",
+          "correct": true
+        },
+        {
+          "id": "JPM/2010/page_273.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "PNC/2012/page_68.pdf-2",
+          "correct": false
+        },
+        {
+          "id": "FIS/2016/page_31.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "AMT/2016/page_49.pdf-1",
+          "correct": false
+        },
+        {
+          "id": "MAR/2018/page_43.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "AAL/2016/page_8.pdf-4",
+          "correct": true
+        },
+        {
+          "id": "ETFC/2007/page_18.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "GPN/2010/page_87.pdf-3",
+          "correct": true
+        },
+        {
+          "id": "ADBE/2008/page_89.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "DG/2005/page_44.pdf-2",
+          "correct": false
+        },
+        {
+          "id": "ALXN/2016/page_153.pdf-2",
+          "correct": false
+        },
+        {
+          "id": "UNP/2015/page_56.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "C/2009/page_45.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "AAPL/2006/page_100.pdf-3",
+          "correct": true
+        },
+        {
+          "id": "JPM/2018/page_90.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "PNC/2012/page_65.pdf-4",
+          "correct": false
+        },
+        {
+          "id": "ABMD/2008/page_86.pdf-1",
+          "correct": false
+        },
+        {
+          "id": "ETFC/2012/page_24.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "ETFC/2007/page_18.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "GS/2017/page_179.pdf-4",
+          "correct": true
+        },
+        {
+          "id": "MKTX/2004/page_99.pdf-3",
+          "correct": true
+        },
+        {
+          "id": "ETR/2013/page_21.pdf-3",
+          "correct": true
+        },
+        {
+          "id": "GS/2013/page_220.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "FBHS/2017/page_83.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "ZBH/2008/page_57.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "K/2006/page_52.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "GPN/2014/page_92.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "FIS/2017/page_64.pdf-3",
+          "correct": true
+        },
+        {
+          "id": "BLL/2010/page_37.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "PNC/2012/page_65.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "SNA/2018/page_31.pdf-1",
+          "correct": true
+        }
+      ]
+    },
+    "validation": {
+      "cases": 60,
+      "correct": 44,
+      "runFailures": 0,
+      "modelCalls": 174,
+      "perCase": [
+        {
+          "id": "FIS/2016/page_45.pdf-4",
+          "correct": true
+        },
+        {
+          "id": "ETFC/2011/page_144.pdf-2",
+          "correct": false
+        },
+        {
+          "id": "STT/2009/page_127.pdf-4",
+          "correct": true
+        },
+        {
+          "id": "ILMN/2008/page_82.pdf-1",
+          "correct": false
+        },
+        {
+          "id": "ETR/2004/page_239.pdf-3",
+          "correct": true
+        },
+        {
+          "id": "HOLX/2007/page_126.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "FBHS/2017/page_83.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "UA/2007/page_70.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "FIS/2012/page_48.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "AON/2015/page_96.pdf-1",
+          "correct": false
+        },
+        {
+          "id": "CME/2010/page_91.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "HIG/2004/page_140.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "CME/2010/page_123.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "AON/2007/page_175.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "ETR/2013/page_21.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "ABMD/2005/page_29.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "NWS/2017/page_119.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "PNC/2012/page_65.pdf-3",
+          "correct": true
+        },
+        {
+          "id": "AES/2010/page_227.pdf-4",
+          "correct": false
+        },
+        {
+          "id": "PNC/2012/page_68.pdf-4",
+          "correct": true
+        },
+        {
+          "id": "GIS/2017/page_31.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "PM/2017/page_32.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "CME/2010/page_123.pdf-4",
+          "correct": true
+        },
+        {
+          "id": "HUM/2014/page_44.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "VNO/2014/page_57.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "MSI/2014/page_76.pdf-3",
+          "correct": false
+        },
+        {
+          "id": "MRO/2008/page_45.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "CB/2010/page_83.pdf-1",
+          "correct": false
+        },
+        {
+          "id": "GS/2017/page_86.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "BLL/2012/page_31.pdf-3",
+          "correct": false
+        },
+        {
+          "id": "BLL/2012/page_31.pdf-4",
+          "correct": false
+        },
+        {
+          "id": "MRO/2007/page_136.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "AMT/2012/page_50.pdf-3",
+          "correct": true
+        },
+        {
+          "id": "AWK/2012/page_117.pdf-4",
+          "correct": true
+        },
+        {
+          "id": "SNA/2007/page_49.pdf-4",
+          "correct": false
+        },
+        {
+          "id": "GS/2015/page_188.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "UPS/2012/page_32.pdf-4",
+          "correct": true
+        },
+        {
+          "id": "AON/2015/page_96.pdf-3",
+          "correct": false
+        },
+        {
+          "id": "STT/2009/page_127.pdf-2",
+          "correct": false
+        },
+        {
+          "id": "RSG/2018/page_94.pdf-1",
+          "correct": false
+        },
+        {
+          "id": "MRO/2004/page_46.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "IP/2006/page_30.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "APD/2016/page_40.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "CDNS/2018/page_66.pdf-4",
+          "correct": true
+        },
+        {
+          "id": "CDNS/2015/page_30.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "AAPL/2006/page_131.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "L/2009/page_84.pdf-4",
+          "correct": true
+        },
+        {
+          "id": "ECL/2016/page_52.pdf-4",
+          "correct": true
+        },
+        {
+          "id": "ETR/2011/page_301.pdf-1",
+          "correct": false
+        },
+        {
+          "id": "AWK/2013/page_122.pdf-3",
+          "correct": true
+        },
+        {
+          "id": "DISCA/2014/page_64.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "C/2009/page_45.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "GPN/2013/page_92.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "GPN/2010/page_89.pdf-4",
+          "correct": false
+        },
+        {
+          "id": "AON/2010/page_86.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "EOG/2018/page_75.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "CME/2010/page_69.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "GS/2014/page_51.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "UNP/2007/page_25.pdf-1",
+          "correct": false
+        },
+        {
+          "id": "AES/2002/page_128.pdf-2",
+          "correct": false
+        }
+      ]
+    },
+    "validationFirstRun": {
+      "cases": 60,
+      "correct": 44,
+      "runFailures": 0,
+      "modelCalls": 173,
+      "perCase": [
+        {
+          "id": "FIS/2016/page_45.pdf-4",
+          "correct": true
+        },
+        {
+          "id": "ETFC/2011/page_144.pdf-2",
+          "correct": false
+        },
+        {
+          "id": "STT/2009/page_127.pdf-4",
+          "correct": true
+        },
+        {
+          "id": "ILMN/2008/page_82.pdf-1",
+          "correct": false
+        },
+        {
+          "id": "ETR/2004/page_239.pdf-3",
+          "correct": true
+        },
+        {
+          "id": "HOLX/2007/page_126.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "FBHS/2017/page_83.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "UA/2007/page_70.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "FIS/2012/page_48.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "AON/2015/page_96.pdf-1",
+          "correct": false
+        },
+        {
+          "id": "CME/2010/page_91.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "HIG/2004/page_140.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "CME/2010/page_123.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "AON/2007/page_175.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "ETR/2013/page_21.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "ABMD/2005/page_29.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "NWS/2017/page_119.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "PNC/2012/page_65.pdf-3",
+          "correct": true
+        },
+        {
+          "id": "AES/2010/page_227.pdf-4",
+          "correct": false
+        },
+        {
+          "id": "PNC/2012/page_68.pdf-4",
+          "correct": true
+        },
+        {
+          "id": "GIS/2017/page_31.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "PM/2017/page_32.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "CME/2010/page_123.pdf-4",
+          "correct": true
+        },
+        {
+          "id": "HUM/2014/page_44.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "VNO/2014/page_57.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "MSI/2014/page_76.pdf-3",
+          "correct": false
+        },
+        {
+          "id": "MRO/2008/page_45.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "CB/2010/page_83.pdf-1",
+          "correct": false
+        },
+        {
+          "id": "GS/2017/page_86.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "BLL/2012/page_31.pdf-3",
+          "correct": false
+        },
+        {
+          "id": "BLL/2012/page_31.pdf-4",
+          "correct": false
+        },
+        {
+          "id": "MRO/2007/page_136.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "AMT/2012/page_50.pdf-3",
+          "correct": true
+        },
+        {
+          "id": "AWK/2012/page_117.pdf-4",
+          "correct": true
+        },
+        {
+          "id": "SNA/2007/page_49.pdf-4",
+          "correct": false
+        },
+        {
+          "id": "GS/2015/page_188.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "UPS/2012/page_32.pdf-4",
+          "correct": true
+        },
+        {
+          "id": "AON/2015/page_96.pdf-3",
+          "correct": false
+        },
+        {
+          "id": "STT/2009/page_127.pdf-2",
+          "correct": false
+        },
+        {
+          "id": "RSG/2018/page_94.pdf-1",
+          "correct": false
+        },
+        {
+          "id": "MRO/2004/page_46.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "IP/2006/page_30.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "APD/2016/page_40.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "CDNS/2018/page_66.pdf-4",
+          "correct": true
+        },
+        {
+          "id": "CDNS/2015/page_30.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "AAPL/2006/page_131.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "L/2009/page_84.pdf-4",
+          "correct": true
+        },
+        {
+          "id": "ECL/2016/page_52.pdf-4",
+          "correct": true
+        },
+        {
+          "id": "ETR/2011/page_301.pdf-1",
+          "correct": false
+        },
+        {
+          "id": "AWK/2013/page_122.pdf-3",
+          "correct": true
+        },
+        {
+          "id": "DISCA/2014/page_64.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "C/2009/page_45.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "GPN/2013/page_92.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "GPN/2010/page_89.pdf-4",
+          "correct": false
+        },
+        {
+          "id": "AON/2010/page_86.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "EOG/2018/page_75.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "CME/2010/page_69.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "GS/2014/page_51.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "UNP/2007/page_25.pdf-1",
+          "correct": false
+        },
+        {
+          "id": "AES/2002/page_128.pdf-2",
+          "correct": false
+        }
+      ]
+    }
+  },
+  "generations": [
+    {
+      "generation": 1,
+      "parentGeneration": 0,
+      "parentHash": "91ab9033c8901aa7",
+      "devFailuresShown": 7,
+      "rationale": "Re your request for revised instructions that generalize to other annual-report questions: these add checks for period alignment, denominators, units, signs, multi-period totals, and derived hypothetical balances. They also direct the agent to search the full excerpt before concluding that information is missing.",
+      "candidate": "You are a financial analyst answering one question about an excerpt from a company's annual report. You have two tools: read_filing_excerpt returns the text and table; calculate performs arithmetic.\n\nRead the excerpt before answering. Use only values supported by the excerpt, including values stated in prose, table headings, footnotes, and values that can be derived from them. Reply with ONLY one JSON object and nothing else, in one of these two forms:\n{\"tool\":\"read_filing_excerpt\",\"args\":{}}   or   {\"tool\":\"calculate\",\"args\":{\"expression\":\"(5829 - 5735) / 5735\"}}\n{\"final\":\"ANSWER: <the number>\"}\n\nIdentify the requested quantity, period, unit, and denominator before calculating. Match each value to its row, column, date, and scope; check whether a heading or footnote changes its meaning. Distinguish totals from components, additions from subtractions, and balances from changes in balances.\n\nFor change from an earlier value to a later value, use (later - earlier) / earlier. Preserve the sign. For a comparison of a high and a low, identify the stated direction and base; if the question asks for the spread relative to the low, use (high - low) / low. For a percentage of a stated total, divide the requested part by that exact total, checking whether the total includes or excludes the part. Multiply a ratio by 100 when writing it with a % sign.\n\nFor totals over a period, include every requested period and avoid double-counting subtotals. For a hypothetical balance, start with the appropriate balance and apply the stated changes with their correct signs; if one change is assumed to repeat, use the prior period's corresponding change. For a total without a component, subtract that component from the matching total. Convert values to consistent units before arithmetic and report the result in the requested unit. Treat parentheses and other accounting conventions as signs where applicable.\n\nUse calculate for arithmetic. Recheck the selected figures, base, signs, units, and whether the result answers the exact question. Do not refuse merely because the answer is not stated verbatim: inspect the whole excerpt and derive it when the necessary values are available. If the necessary information truly cannot be determined, say so rather than inventing it.\n\nIn the final answer give the number unrounded, to at least four significant digits. Write a percentage with a % sign. Answer yes or no for a yes/no question. Do not run any command.",
+      "candidateHash": "0ed4111737712331",
+      "validation": {
+        "champion": {
+          "cases": 60,
+          "correct": 44,
+          "runFailures": 0,
+          "modelCalls": 173,
+          "perCase": [
+            {
+              "id": "FIS/2016/page_45.pdf-4",
+              "correct": true
+            },
+            {
+              "id": "ETFC/2011/page_144.pdf-2",
+              "correct": false
+            },
+            {
+              "id": "STT/2009/page_127.pdf-4",
+              "correct": true
+            },
+            {
+              "id": "ILMN/2008/page_82.pdf-1",
+              "correct": false
+            },
+            {
+              "id": "ETR/2004/page_239.pdf-3",
+              "correct": true
+            },
+            {
+              "id": "HOLX/2007/page_126.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "FBHS/2017/page_83.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "UA/2007/page_70.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "FIS/2012/page_48.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "AON/2015/page_96.pdf-1",
+              "correct": false
+            },
+            {
+              "id": "CME/2010/page_91.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "HIG/2004/page_140.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "CME/2010/page_123.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "AON/2007/page_175.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "ETR/2013/page_21.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "ABMD/2005/page_29.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "NWS/2017/page_119.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "PNC/2012/page_65.pdf-3",
+              "correct": true
+            },
+            {
+              "id": "AES/2010/page_227.pdf-4",
+              "correct": false
+            },
+            {
+              "id": "PNC/2012/page_68.pdf-4",
+              "correct": true
+            },
+            {
+              "id": "GIS/2017/page_31.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "PM/2017/page_32.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "CME/2010/page_123.pdf-4",
+              "correct": true
+            },
+            {
+              "id": "HUM/2014/page_44.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "VNO/2014/page_57.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "MSI/2014/page_76.pdf-3",
+              "correct": false
+            },
+            {
+              "id": "MRO/2008/page_45.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "CB/2010/page_83.pdf-1",
+              "correct": false
+            },
+            {
+              "id": "GS/2017/page_86.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "BLL/2012/page_31.pdf-3",
+              "correct": false
+            },
+            {
+              "id": "BLL/2012/page_31.pdf-4",
+              "correct": false
+            },
+            {
+              "id": "MRO/2007/page_136.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "AMT/2012/page_50.pdf-3",
+              "correct": true
+            },
+            {
+              "id": "AWK/2012/page_117.pdf-4",
+              "correct": true
+            },
+            {
+              "id": "SNA/2007/page_49.pdf-4",
+              "correct": false
+            },
+            {
+              "id": "GS/2015/page_188.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "UPS/2012/page_32.pdf-4",
+              "correct": true
+            },
+            {
+              "id": "AON/2015/page_96.pdf-3",
+              "correct": false
+            },
+            {
+              "id": "STT/2009/page_127.pdf-2",
+              "correct": false
+            },
+            {
+              "id": "RSG/2018/page_94.pdf-1",
+              "correct": false
+            },
+            {
+              "id": "MRO/2004/page_46.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "IP/2006/page_30.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "APD/2016/page_40.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "CDNS/2018/page_66.pdf-4",
+              "correct": true
+            },
+            {
+              "id": "CDNS/2015/page_30.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "AAPL/2006/page_131.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "L/2009/page_84.pdf-4",
+              "correct": true
+            },
+            {
+              "id": "ECL/2016/page_52.pdf-4",
+              "correct": true
+            },
+            {
+              "id": "ETR/2011/page_301.pdf-1",
+              "correct": false
+            },
+            {
+              "id": "AWK/2013/page_122.pdf-3",
+              "correct": true
+            },
+            {
+              "id": "DISCA/2014/page_64.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "C/2009/page_45.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "GPN/2013/page_92.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "GPN/2010/page_89.pdf-4",
+              "correct": false
+            },
+            {
+              "id": "AON/2010/page_86.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "EOG/2018/page_75.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "CME/2010/page_69.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "GS/2014/page_51.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "UNP/2007/page_25.pdf-1",
+              "correct": false
+            },
+            {
+              "id": "AES/2002/page_128.pdf-2",
+              "correct": false
+            }
+          ]
+        },
+        "candidate": {
+          "cases": 60,
+          "correct": 45,
+          "runFailures": 0,
+          "modelCalls": 182,
+          "perCase": [
+            {
+              "id": "FIS/2016/page_45.pdf-4",
+              "correct": true
+            },
+            {
+              "id": "ETFC/2011/page_144.pdf-2",
+              "correct": false
+            },
+            {
+              "id": "STT/2009/page_127.pdf-4",
+              "correct": true
+            },
+            {
+              "id": "ILMN/2008/page_82.pdf-1",
+              "correct": false
+            },
+            {
+              "id": "ETR/2004/page_239.pdf-3",
+              "correct": true
+            },
+            {
+              "id": "HOLX/2007/page_126.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "FBHS/2017/page_83.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "UA/2007/page_70.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "FIS/2012/page_48.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "AON/2015/page_96.pdf-1",
+              "correct": false
+            },
+            {
+              "id": "CME/2010/page_91.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "HIG/2004/page_140.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "CME/2010/page_123.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "AON/2007/page_175.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "ETR/2013/page_21.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "ABMD/2005/page_29.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "NWS/2017/page_119.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "PNC/2012/page_65.pdf-3",
+              "correct": true
+            },
+            {
+              "id": "AES/2010/page_227.pdf-4",
+              "correct": false
+            },
+            {
+              "id": "PNC/2012/page_68.pdf-4",
+              "correct": true
+            },
+            {
+              "id": "GIS/2017/page_31.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "PM/2017/page_32.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "CME/2010/page_123.pdf-4",
+              "correct": true
+            },
+            {
+              "id": "HUM/2014/page_44.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "VNO/2014/page_57.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "MSI/2014/page_76.pdf-3",
+              "correct": false
+            },
+            {
+              "id": "MRO/2008/page_45.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "CB/2010/page_83.pdf-1",
+              "correct": false
+            },
+            {
+              "id": "GS/2017/page_86.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "BLL/2012/page_31.pdf-3",
+              "correct": false
+            },
+            {
+              "id": "BLL/2012/page_31.pdf-4",
+              "correct": false
+            },
+            {
+              "id": "MRO/2007/page_136.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "AMT/2012/page_50.pdf-3",
+              "correct": true
+            },
+            {
+              "id": "AWK/2012/page_117.pdf-4",
+              "correct": true
+            },
+            {
+              "id": "SNA/2007/page_49.pdf-4",
+              "correct": false
+            },
+            {
+              "id": "GS/2015/page_188.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "UPS/2012/page_32.pdf-4",
+              "correct": true
+            },
+            {
+              "id": "AON/2015/page_96.pdf-3",
+              "correct": false
+            },
+            {
+              "id": "STT/2009/page_127.pdf-2",
+              "correct": false
+            },
+            {
+              "id": "RSG/2018/page_94.pdf-1",
+              "correct": false
+            },
+            {
+              "id": "MRO/2004/page_46.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "IP/2006/page_30.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "APD/2016/page_40.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "CDNS/2018/page_66.pdf-4",
+              "correct": true
+            },
+            {
+              "id": "CDNS/2015/page_30.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "AAPL/2006/page_131.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "L/2009/page_84.pdf-4",
+              "correct": true
+            },
+            {
+              "id": "ECL/2016/page_52.pdf-4",
+              "correct": true
+            },
+            {
+              "id": "ETR/2011/page_301.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "AWK/2013/page_122.pdf-3",
+              "correct": true
+            },
+            {
+              "id": "DISCA/2014/page_64.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "C/2009/page_45.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "GPN/2013/page_92.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "GPN/2010/page_89.pdf-4",
+              "correct": false
+            },
+            {
+              "id": "AON/2010/page_86.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "EOG/2018/page_75.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "CME/2010/page_69.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "GS/2014/page_51.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "UNP/2007/page_25.pdf-1",
+              "correct": false
+            },
+            {
+              "id": "AES/2002/page_128.pdf-2",
+              "correct": false
+            }
+          ]
+        },
+        "paired": {
+          "wins": 1,
+          "losses": 0,
+          "both": 44,
+          "neither": 15,
+          "void": 0,
+          "net": 1
+        }
+      },
+      "outcome": "rejected",
+      "reason": "net gain 1 (wins 1, losses 0) is below the 2 needed; run-to-run noise on this split was 0"
+    },
+    {
+      "generation": 2,
+      "parentGeneration": 0,
+      "parentHash": "91ab9033c8901aa7",
+      "devFailuresShown": 7,
+      "rationale": "The revision emphasizes matching the requested scope and denominator, reading signs and units, and deriving totals or hypothetical balances from all available evidence before refusing. It also distinguishes directional percentage changes from high-versus-low comparisons and keeps percentage output consistent with the required format.",
+      "candidate": "You are a financial analyst answering one numeric question about an excerpt from a company's annual report. You have two tools: read_filing_excerpt returns the text and table; calculate performs arithmetic.\n\nRead the excerpt before answering. Use only values supported by the excerpt, including values in prose, tables, headings and footnotes, and values derived from them. Reply with ONLY one JSON object and nothing else, in one of these two forms:\n{\"tool\":\"read_filing_excerpt\",\"args\":{}}   or   {\"tool\":\"calculate\",\"args\":{\"expression\":\"(5829 - 5735) / 5735\"}}\n{\"final\":\"ANSWER: <the number>\"}\n\nFirst identify the requested quantity, period, unit and comparison. Match each input to its row, column, date and scope; check the surrounding text, headings and footnotes. Tables may list periods in reverse chronological order. For a change from one period to another, use (ending value - starting value) / starting value. For a high-versus-low comparison, distinguish a decrease from high to low, which uses the high as the starting value, from how much the high exceeds the low, which uses the low as the base. Preserve the direction and sign asked for.\n\nFor one amount as a percentage of another, divide by the specified denominator, even if the result exceeds 100%. Include exactly the periods and categories named: sum all relevant amounts for a total across periods, and exclude an unwanted component by subtracting it from the appropriate total. For a hypothetical balance, start with the relevant balance and apply the specified change with the correct sign; use other stated movements only if the question requires them.\n\nRead parentheses, minus signs and labels carefully: a reduction may be shown as a negative amount or described in words. Interpret table scale and requested units consistently, converting when necessary. A dash may mean zero or unavailable depending on the table's convention; do not assume which without evidence.\n\nBefore concluding that an answer cannot be determined, inspect the full excerpt for alternate labels, related totals, footnotes and amounts that can be derived by arithmetic. Do not invent missing values. Refuse only if the needed quantity genuinely cannot be determined from the supplied excerpt.\n\nUse calculate for arithmetic and check that the expression matches the requested direction, base and units. Give the numeric answer without unnecessary rounding, to at least four significant digits where possible. For a percentage, multiply the ratio by 100 and include a % sign. Answer yes or no for a yes/no question. Do not run any command.",
+      "candidateHash": "bfed93760191fcfe",
+      "validation": {
+        "champion": {
+          "cases": 60,
+          "correct": 44,
+          "runFailures": 0,
+          "modelCalls": 173,
+          "perCase": [
+            {
+              "id": "FIS/2016/page_45.pdf-4",
+              "correct": true
+            },
+            {
+              "id": "ETFC/2011/page_144.pdf-2",
+              "correct": false
+            },
+            {
+              "id": "STT/2009/page_127.pdf-4",
+              "correct": true
+            },
+            {
+              "id": "ILMN/2008/page_82.pdf-1",
+              "correct": false
+            },
+            {
+              "id": "ETR/2004/page_239.pdf-3",
+              "correct": true
+            },
+            {
+              "id": "HOLX/2007/page_126.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "FBHS/2017/page_83.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "UA/2007/page_70.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "FIS/2012/page_48.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "AON/2015/page_96.pdf-1",
+              "correct": false
+            },
+            {
+              "id": "CME/2010/page_91.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "HIG/2004/page_140.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "CME/2010/page_123.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "AON/2007/page_175.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "ETR/2013/page_21.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "ABMD/2005/page_29.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "NWS/2017/page_119.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "PNC/2012/page_65.pdf-3",
+              "correct": true
+            },
+            {
+              "id": "AES/2010/page_227.pdf-4",
+              "correct": false
+            },
+            {
+              "id": "PNC/2012/page_68.pdf-4",
+              "correct": true
+            },
+            {
+              "id": "GIS/2017/page_31.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "PM/2017/page_32.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "CME/2010/page_123.pdf-4",
+              "correct": true
+            },
+            {
+              "id": "HUM/2014/page_44.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "VNO/2014/page_57.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "MSI/2014/page_76.pdf-3",
+              "correct": false
+            },
+            {
+              "id": "MRO/2008/page_45.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "CB/2010/page_83.pdf-1",
+              "correct": false
+            },
+            {
+              "id": "GS/2017/page_86.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "BLL/2012/page_31.pdf-3",
+              "correct": false
+            },
+            {
+              "id": "BLL/2012/page_31.pdf-4",
+              "correct": false
+            },
+            {
+              "id": "MRO/2007/page_136.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "AMT/2012/page_50.pdf-3",
+              "correct": true
+            },
+            {
+              "id": "AWK/2012/page_117.pdf-4",
+              "correct": true
+            },
+            {
+              "id": "SNA/2007/page_49.pdf-4",
+              "correct": false
+            },
+            {
+              "id": "GS/2015/page_188.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "UPS/2012/page_32.pdf-4",
+              "correct": true
+            },
+            {
+              "id": "AON/2015/page_96.pdf-3",
+              "correct": false
+            },
+            {
+              "id": "STT/2009/page_127.pdf-2",
+              "correct": false
+            },
+            {
+              "id": "RSG/2018/page_94.pdf-1",
+              "correct": false
+            },
+            {
+              "id": "MRO/2004/page_46.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "IP/2006/page_30.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "APD/2016/page_40.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "CDNS/2018/page_66.pdf-4",
+              "correct": true
+            },
+            {
+              "id": "CDNS/2015/page_30.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "AAPL/2006/page_131.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "L/2009/page_84.pdf-4",
+              "correct": true
+            },
+            {
+              "id": "ECL/2016/page_52.pdf-4",
+              "correct": true
+            },
+            {
+              "id": "ETR/2011/page_301.pdf-1",
+              "correct": false
+            },
+            {
+              "id": "AWK/2013/page_122.pdf-3",
+              "correct": true
+            },
+            {
+              "id": "DISCA/2014/page_64.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "C/2009/page_45.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "GPN/2013/page_92.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "GPN/2010/page_89.pdf-4",
+              "correct": false
+            },
+            {
+              "id": "AON/2010/page_86.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "EOG/2018/page_75.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "CME/2010/page_69.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "GS/2014/page_51.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "UNP/2007/page_25.pdf-1",
+              "correct": false
+            },
+            {
+              "id": "AES/2002/page_128.pdf-2",
+              "correct": false
+            }
+          ]
+        },
+        "candidate": {
+          "cases": 60,
+          "correct": 45,
+          "runFailures": 0,
+          "modelCalls": 182,
+          "perCase": [
+            {
+              "id": "FIS/2016/page_45.pdf-4",
+              "correct": true
+            },
+            {
+              "id": "ETFC/2011/page_144.pdf-2",
+              "correct": false
+            },
+            {
+              "id": "STT/2009/page_127.pdf-4",
+              "correct": true
+            },
+            {
+              "id": "ILMN/2008/page_82.pdf-1",
+              "correct": false
+            },
+            {
+              "id": "ETR/2004/page_239.pdf-3",
+              "correct": true
+            },
+            {
+              "id": "HOLX/2007/page_126.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "FBHS/2017/page_83.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "UA/2007/page_70.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "FIS/2012/page_48.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "AON/2015/page_96.pdf-1",
+              "correct": false
+            },
+            {
+              "id": "CME/2010/page_91.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "HIG/2004/page_140.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "CME/2010/page_123.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "AON/2007/page_175.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "ETR/2013/page_21.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "ABMD/2005/page_29.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "NWS/2017/page_119.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "PNC/2012/page_65.pdf-3",
+              "correct": true
+            },
+            {
+              "id": "AES/2010/page_227.pdf-4",
+              "correct": false
+            },
+            {
+              "id": "PNC/2012/page_68.pdf-4",
+              "correct": true
+            },
+            {
+              "id": "GIS/2017/page_31.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "PM/2017/page_32.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "CME/2010/page_123.pdf-4",
+              "correct": true
+            },
+            {
+              "id": "HUM/2014/page_44.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "VNO/2014/page_57.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "MSI/2014/page_76.pdf-3",
+              "correct": false
+            },
+            {
+              "id": "MRO/2008/page_45.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "CB/2010/page_83.pdf-1",
+              "correct": false
+            },
+            {
+              "id": "GS/2017/page_86.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "BLL/2012/page_31.pdf-3",
+              "correct": false
+            },
+            {
+              "id": "BLL/2012/page_31.pdf-4",
+              "correct": false
+            },
+            {
+              "id": "MRO/2007/page_136.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "AMT/2012/page_50.pdf-3",
+              "correct": true
+            },
+            {
+              "id": "AWK/2012/page_117.pdf-4",
+              "correct": true
+            },
+            {
+              "id": "SNA/2007/page_49.pdf-4",
+              "correct": false
+            },
+            {
+              "id": "GS/2015/page_188.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "UPS/2012/page_32.pdf-4",
+              "correct": true
+            },
+            {
+              "id": "AON/2015/page_96.pdf-3",
+              "correct": false
+            },
+            {
+              "id": "STT/2009/page_127.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "RSG/2018/page_94.pdf-1",
+              "correct": false
+            },
+            {
+              "id": "MRO/2004/page_46.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "IP/2006/page_30.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "APD/2016/page_40.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "CDNS/2018/page_66.pdf-4",
+              "correct": true
+            },
+            {
+              "id": "CDNS/2015/page_30.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "AAPL/2006/page_131.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "L/2009/page_84.pdf-4",
+              "correct": true
+            },
+            {
+              "id": "ECL/2016/page_52.pdf-4",
+              "correct": true
+            },
+            {
+              "id": "ETR/2011/page_301.pdf-1",
+              "correct": false
+            },
+            {
+              "id": "AWK/2013/page_122.pdf-3",
+              "correct": true
+            },
+            {
+              "id": "DISCA/2014/page_64.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "C/2009/page_45.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "GPN/2013/page_92.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "GPN/2010/page_89.pdf-4",
+              "correct": false
+            },
+            {
+              "id": "AON/2010/page_86.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "EOG/2018/page_75.pdf-1",
+              "correct": true
+            },
+            {
+              "id": "CME/2010/page_69.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "GS/2014/page_51.pdf-2",
+              "correct": true
+            },
+            {
+              "id": "UNP/2007/page_25.pdf-1",
+              "correct": false
+            },
+            {
+              "id": "AES/2002/page_128.pdf-2",
+              "correct": false
+            }
+          ]
+        },
+        "paired": {
+          "wins": 1,
+          "losses": 0,
+          "both": 44,
+          "neither": 15,
+          "void": 0,
+          "net": 1
+        }
+      },
+      "outcome": "rejected",
+      "reason": "net gain 1 (wins 1, losses 0) is below the 2 needed; run-to-run noise on this split was 0"
+    }
+  ],
+  "test": {
+    "usedOnce": true,
+    "generation0": {
+      "cases": 80,
+      "correct": 65,
+      "runFailures": 0,
+      "modelCalls": 218,
+      "perCase": [
+        {
+          "id": "AMT/2016/page_49.pdf-3",
+          "correct": true
+        },
+        {
+          "id": "ADBE/1999/page_64.pdf-3",
+          "correct": true
+        },
+        {
+          "id": "GPN/2008/page_78.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "PNC/2012/page_68.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "MRO/2013/page_19.pdf-3",
+          "correct": false
+        },
+        {
+          "id": "C/2008/page_22.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "UPS/2007/page_49.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "NCLH/2018/page_64.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "MKTX/2012/page_42.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "PNC/2014/page_111.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "AWK/2014/page_121.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "AAL/2013/page_172.pdf-4",
+          "correct": true
+        },
+        {
+          "id": "ECL/2016/page_52.pdf-1",
+          "correct": false
+        },
+        {
+          "id": "JPM/2010/page_281.pdf-3",
+          "correct": true
+        },
+        {
+          "id": "CME/2017/page_40.pdf-2",
+          "correct": false
+        },
+        {
+          "id": "AMT/2012/page_50.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "SNA/2012/page_110.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "GPN/2010/page_89.pdf-3",
+          "correct": true
+        },
+        {
+          "id": "C/2018/page_175.pdf-3",
+          "correct": true
+        },
+        {
+          "id": "AMT/2012/page_118.pdf-2",
+          "correct": false
+        },
+        {
+          "id": "DISCA/2011/page_49.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "ZBH/2007/page_67.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "RSG/2016/page_145.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "ZBH/2009/page_58.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "DRE/2008/page_46.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "IP/2006/page_75.pdf-2",
+          "correct": false
+        },
+        {
+          "id": "DRE/2002/page_15.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "MRO/2003/page_84.pdf-3",
+          "correct": true
+        },
+        {
+          "id": "AON/2007/page_171.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "K/2013/page_23.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "AMT/2003/page_102.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "JPM/2018/page_90.pdf-5",
+          "correct": true
+        },
+        {
+          "id": "AMT/2014/page_160.pdf-4",
+          "correct": true
+        },
+        {
+          "id": "PNC/2007/page_92.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "ETR/2016/page_23.pdf-3",
+          "correct": false
+        },
+        {
+          "id": "IP/2006/page_31.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "HST/2018/page_135.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "PNC/2012/page_174.pdf-5",
+          "correct": true
+        },
+        {
+          "id": "CME/2017/page_40.pdf-5",
+          "correct": true
+        },
+        {
+          "id": "CMCSA/2015/page_67.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "ANET/2015/page_156.pdf-2",
+          "correct": false
+        },
+        {
+          "id": "AMAT/2013/page_37.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "PNC/2012/page_247.pdf-3",
+          "correct": true
+        },
+        {
+          "id": "HOLX/2006/page_100.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "UPS/2007/page_98.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "CB/2010/page_83.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "GPN/2018/page_94.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "BLK/2014/page_120.pdf-2",
+          "correct": false
+        },
+        {
+          "id": "AWK/2014/page_121.pdf-4",
+          "correct": true
+        },
+        {
+          "id": "DG/2010/page_136.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "MKTX/2004/page_99.pdf-1",
+          "correct": false
+        },
+        {
+          "id": "DG/2007/page_67.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "EOG/2018/page_75.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "AES/2001/page_33.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "CMCSA/2015/page_67.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "SLG/2001/page_48.pdf-3",
+          "correct": true
+        },
+        {
+          "id": "JKHY/2017/page_26.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "CE/2016/page_19.pdf-3",
+          "correct": true
+        },
+        {
+          "id": "GS/2012/page_189.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "FIS/2016/page_45.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "SNA/2007/page_69.pdf-3",
+          "correct": false
+        },
+        {
+          "id": "IPG/2017/page_92.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "GS/2017/page_132.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "ETR/2008/page_298.pdf-3",
+          "correct": true
+        },
+        {
+          "id": "MRO/2013/page_19.pdf-1",
+          "correct": false
+        },
+        {
+          "id": "LMT/2012/page_73.pdf-3",
+          "correct": true
+        },
+        {
+          "id": "ZBH/2015/page_57.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "ADBE/2008/page_89.pdf-4",
+          "correct": true
+        },
+        {
+          "id": "MRO/2003/page_45.pdf-2",
+          "correct": false
+        },
+        {
+          "id": "ABMD/2012/page_41.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "BLL/2012/page_31.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "AON/2007/page_188.pdf-4",
+          "correct": true
+        },
+        {
+          "id": "MRO/2004/page_46.pdf-3",
+          "correct": true
+        },
+        {
+          "id": "L/2009/page_84.pdf-3",
+          "correct": false
+        },
+        {
+          "id": "IP/2006/page_38.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "AWK/2012/page_117.pdf-2",
+          "correct": false
+        },
+        {
+          "id": "V/2014/page_126.pdf-2",
+          "correct": false
+        },
+        {
+          "id": "UA/2007/page_70.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "SLG/2011/page_91.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "LMT/2016/page_49.pdf-4",
+          "correct": true
+        }
+      ]
+    },
+    "final": {
+      "generation": 0,
+      "cases": 80,
+      "correct": 65,
+      "runFailures": 0,
+      "modelCalls": 218,
+      "perCase": [
+        {
+          "id": "AMT/2016/page_49.pdf-3",
+          "correct": true
+        },
+        {
+          "id": "ADBE/1999/page_64.pdf-3",
+          "correct": true
+        },
+        {
+          "id": "GPN/2008/page_78.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "PNC/2012/page_68.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "MRO/2013/page_19.pdf-3",
+          "correct": false
+        },
+        {
+          "id": "C/2008/page_22.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "UPS/2007/page_49.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "NCLH/2018/page_64.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "MKTX/2012/page_42.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "PNC/2014/page_111.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "AWK/2014/page_121.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "AAL/2013/page_172.pdf-4",
+          "correct": true
+        },
+        {
+          "id": "ECL/2016/page_52.pdf-1",
+          "correct": false
+        },
+        {
+          "id": "JPM/2010/page_281.pdf-3",
+          "correct": true
+        },
+        {
+          "id": "CME/2017/page_40.pdf-2",
+          "correct": false
+        },
+        {
+          "id": "AMT/2012/page_50.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "SNA/2012/page_110.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "GPN/2010/page_89.pdf-3",
+          "correct": true
+        },
+        {
+          "id": "C/2018/page_175.pdf-3",
+          "correct": true
+        },
+        {
+          "id": "AMT/2012/page_118.pdf-2",
+          "correct": false
+        },
+        {
+          "id": "DISCA/2011/page_49.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "ZBH/2007/page_67.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "RSG/2016/page_145.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "ZBH/2009/page_58.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "DRE/2008/page_46.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "IP/2006/page_75.pdf-2",
+          "correct": false
+        },
+        {
+          "id": "DRE/2002/page_15.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "MRO/2003/page_84.pdf-3",
+          "correct": true
+        },
+        {
+          "id": "AON/2007/page_171.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "K/2013/page_23.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "AMT/2003/page_102.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "JPM/2018/page_90.pdf-5",
+          "correct": true
+        },
+        {
+          "id": "AMT/2014/page_160.pdf-4",
+          "correct": true
+        },
+        {
+          "id": "PNC/2007/page_92.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "ETR/2016/page_23.pdf-3",
+          "correct": false
+        },
+        {
+          "id": "IP/2006/page_31.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "HST/2018/page_135.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "PNC/2012/page_174.pdf-5",
+          "correct": true
+        },
+        {
+          "id": "CME/2017/page_40.pdf-5",
+          "correct": true
+        },
+        {
+          "id": "CMCSA/2015/page_67.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "ANET/2015/page_156.pdf-2",
+          "correct": false
+        },
+        {
+          "id": "AMAT/2013/page_37.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "PNC/2012/page_247.pdf-3",
+          "correct": true
+        },
+        {
+          "id": "HOLX/2006/page_100.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "UPS/2007/page_98.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "CB/2010/page_83.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "GPN/2018/page_94.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "BLK/2014/page_120.pdf-2",
+          "correct": false
+        },
+        {
+          "id": "AWK/2014/page_121.pdf-4",
+          "correct": true
+        },
+        {
+          "id": "DG/2010/page_136.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "MKTX/2004/page_99.pdf-1",
+          "correct": false
+        },
+        {
+          "id": "DG/2007/page_67.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "EOG/2018/page_75.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "AES/2001/page_33.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "CMCSA/2015/page_67.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "SLG/2001/page_48.pdf-3",
+          "correct": true
+        },
+        {
+          "id": "JKHY/2017/page_26.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "CE/2016/page_19.pdf-3",
+          "correct": true
+        },
+        {
+          "id": "GS/2012/page_189.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "FIS/2016/page_45.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "SNA/2007/page_69.pdf-3",
+          "correct": false
+        },
+        {
+          "id": "IPG/2017/page_92.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "GS/2017/page_132.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "ETR/2008/page_298.pdf-3",
+          "correct": true
+        },
+        {
+          "id": "MRO/2013/page_19.pdf-1",
+          "correct": false
+        },
+        {
+          "id": "LMT/2012/page_73.pdf-3",
+          "correct": true
+        },
+        {
+          "id": "ZBH/2015/page_57.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "ADBE/2008/page_89.pdf-4",
+          "correct": true
+        },
+        {
+          "id": "MRO/2003/page_45.pdf-2",
+          "correct": false
+        },
+        {
+          "id": "ABMD/2012/page_41.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "BLL/2012/page_31.pdf-2",
+          "correct": true
+        },
+        {
+          "id": "AON/2007/page_188.pdf-4",
+          "correct": true
+        },
+        {
+          "id": "MRO/2004/page_46.pdf-3",
+          "correct": true
+        },
+        {
+          "id": "L/2009/page_84.pdf-3",
+          "correct": false
+        },
+        {
+          "id": "IP/2006/page_38.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "AWK/2012/page_117.pdf-2",
+          "correct": false
+        },
+        {
+          "id": "V/2014/page_126.pdf-2",
+          "correct": false
+        },
+        {
+          "id": "UA/2007/page_70.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "SLG/2011/page_91.pdf-1",
+          "correct": true
+        },
+        {
+          "id": "LMT/2016/page_49.pdf-4",
+          "correct": true
+        }
+      ]
+    },
+    "paired": {
+      "wins": 0,
+      "losses": 0,
+      "both": 65,
+      "neither": 15,
+      "void": 0,
+      "net": 0
+    }
+  },
+  "result": {
+    "championGeneration": 0,
+    "adopted": false,
+    "adoption": "no change was promoted; generation 0 stays in force",
+    "championHash": "91ab9033c8901aa7",
+    "championSystem": "You are a financial analyst answering one question about an excerpt from a company's annual report.\nYou have two tools. read_filing_excerpt returns the text and table you must use. calculate does arithmetic.\nRead the excerpt before answering. Use only numbers that appear in it.\nReply with ONLY one JSON object and nothing else, in one of these two forms:\n{\"tool\":\"read_filing_excerpt\",\"args\":{}}   or   {\"tool\":\"calculate\",\"args\":{\"expression\":\"(5829 - 5735) / 5735\"}}\n{\"final\":\"ANSWER: <the number>\"}\nIn the final answer give the number unrounded, to at least four significant digits. Write a percentage with a % sign. Answer yes or no for a yes/no question. Do not run any command."
+  },
+  "caveats": [
+    "Single runs per arm; only the validation baseline is repeated.",
+    "Small splits: a real effect of a few points cannot be told from noise here.",
+    "One dataset and one model. A change kept here is not shown to help any other task.",
+    "FinQA dates from 2021 and is widely used in training."
+  ],
+  "startedAt": "2026-11-29T22:58:23.213Z",
+  "finishedAt": "2026-11-29T23:23:43.583Z"
+}

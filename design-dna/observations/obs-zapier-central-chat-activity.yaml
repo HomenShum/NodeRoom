@@ -1,0 +1,67 @@
+id: obs-zapier-central-chat-activity-1
+source:
+  url: https://mobbin.com/screens/cb65c41e-e7b6-4bd9-af40-cd92d768e90d
+  app: Zapier
+  surface: Assistant conversation
+  capturedVia: mobbin-live
+firstSeenAt: 2026-11-29
+lastVerifiedAt: 2026-11-29
+license:
+  pixelsStored: false
+  durableArtifact: facts-and-source-url-only
+
+facts:
+  - id: f1
+    kind: count
+    subject: page columns
+    property: count
+    value: 2
+    unit: columns
+    locatorDescription: "Assistant list on the left, conversation on the right."
+
+  - id: f2
+    kind: count
+    subject: top-level views of one assistant
+    property: count
+    value: 2
+    unit: views
+    locatorDescription: "Segmented control centred in the header: Chat, Activity."
+
+  - id: f3
+    kind: relationship
+    subject: completed action
+    property: rendering
+    value: "a collapsed card in the thread with a status label, the tool name, a check mark and an expand chevron"
+    locatorDescription: "Card labelled Action Complete."
+
+  - id: f4
+    kind: count
+    subject: suggestion chips above the composer
+    property: count
+    value: 3
+    unit: chips
+    locatorDescription: "Find data, Take action, Run behavior."
+
+  - id: f5
+    kind: count
+    subject: header controls on the right
+    property: count
+    value: 3
+    unit: controls
+    locatorDescription: "Overflow, settings, Share."
+
+problemTags:
+  - agent-action-receipts
+  - separate-talk-from-history
+intentTags:
+  - confirm-what-the-agent-did
+layoutTags:
+  - two-column
+  - inline-action-card
+interactionTags:
+  - none-observed-static-capture
+
+notRecorded:
+  - timing
+  - easing
+  - choreography

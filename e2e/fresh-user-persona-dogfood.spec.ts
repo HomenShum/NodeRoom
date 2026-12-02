@@ -125,7 +125,7 @@ async function enterFreshDemo(context: BrowserContext, persona: PersonaConfig, s
     localStorage.setItem("noderoom:focusMode:v1", JSON.stringify({ enabled: false, paused: false }));
   });
   const page = await context.newPage();
-  await page.goto("/?mode=memory&surface=desktop", { waitUntil: "domcontentloaded" });
+  await page.goto("/?mode=memory&surface=desktop&layout=workspace", { waitUntil: "domcontentloaded" }); // layout=workspace: these personas work from the binder tree and file tabs
   await expect(page.getByRole("heading", { name: /Work with AI/i })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId("artifact-panel")).toHaveCount(0);
   await click(page.getByTestId("start-demo-room"), steps);

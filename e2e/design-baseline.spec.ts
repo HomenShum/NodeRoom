@@ -23,10 +23,13 @@ type Surface = {
 };
 const SURFACES: Surface[] = [
   // Demo-room baselines include the intentionally moving product surface; blank-room stays strict.
+  // The desktop and blank-room baselines are pictures of the full workspace, so both ask for it with
+  // layout=workspace now that a room above 980px opens chat-first by default. The chat-first default
+  // has no approved baseline yet: adding one needs a human to approve and commit it, as the header says.
   { name: "demo-room-desktop", w: 1440, h: 900, ready: "[data-testid='shell-bottom']",
     maxDiffPixelRatio: 0.12,
     open: async (p) => {
-      await p.goto(`${BASE}/?mode=memory&surface=desktop&demo=BASEDESK&name=Founder`, { waitUntil: "domcontentloaded" });
+      await p.goto(`${BASE}/?mode=memory&surface=desktop&layout=workspace&demo=BASEDESK&name=Founder`, { waitUntil: "domcontentloaded" });
       await startMemoryDemoIfNeeded(p);
     } },
   { name: "demo-room-mobile", w: 375, h: 812, ready: "[data-testid='work-surface']",
@@ -37,7 +40,7 @@ const SURFACES: Surface[] = [
     } },
   { name: "blank-room", w: 1280, h: 860, ready: "[data-testid='blank-room-state'], [data-testid='shell-bottom']",
     open: async (p) => {
-      await p.goto(`${BASE}/?mode=memory&surface=desktop&create=BASEBLANK&name=QA`, { waitUntil: "domcontentloaded" });
+      await p.goto(`${BASE}/?mode=memory&surface=desktop&layout=workspace&create=BASEBLANK&name=QA`, { waitUntil: "domcontentloaded" });
     } },
 ];
 

@@ -1,0 +1,68 @@
+id: obs-dropbox-dash-canvas-1
+source:
+  url: https://mobbin.com/screens/47b713f0-ddcf-42a6-a7ec-e1ddfd45eb04
+  app: Dropbox Dash
+  surface: Chat with a generated document
+  capturedVia: mobbin-live
+firstSeenAt: 2026-11-29
+lastVerifiedAt: 2026-11-29
+license:
+  pixelsStored: false
+  durableArtifact: facts-and-source-url-only
+
+facts:
+  - id: f1
+    kind: count
+    subject: page columns
+    property: count
+    value: 3
+    unit: columns
+    locatorDescription: "Nav sidebar, chat column, document."
+
+  - id: f2
+    kind: measurement
+    subject: column widths
+    property: share of viewport, left to right
+    value: "16 / 28 / 56"
+    unit: percent
+    locatorDescription: "Nav sidebar, chat column, document. Measured on a 768px-wide preview."
+
+  - id: f3
+    kind: count
+    subject: document toolbar controls
+    property: count
+    value: 6
+    unit: controls
+    locatorDescription: "Undo, redo, settings on the left; copy, share, collapse on the right."
+
+  - id: f4
+    kind: relationship
+    subject: text formatting
+    property: visibility
+    value: "formatting controls appear as a floating bar over the text, not in the persistent toolbar"
+    locatorDescription: "Floating H1 H2 H3 list table bar over the document body."
+
+  - id: f5
+    kind: count
+    subject: composer inner controls
+    property: count
+    value: 3
+    unit: controls
+    locatorDescription: "Attach and settings on the left, microphone on the right."
+
+problemTags:
+  - agent-edits-a-document
+  - toolbar-budget
+intentTags:
+  - edit-the-result-without-leaving-the-conversation
+layoutTags:
+  - three-column
+  - canvas-dominant
+  - contextual-formatting
+interactionTags:
+  - none-observed-static-capture
+
+notRecorded:
+  - timing
+  - easing
+  - choreography

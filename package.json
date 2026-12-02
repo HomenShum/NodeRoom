@@ -361,7 +361,7 @@
     "typescript": "^5.7.2",
     "vite": "^6.0.7",
     "vitest": "^4.1.10",
-    "ws": "8.21.0"
+    "ws": "8.23.1"
   },
   "overrides": {
     "convex": {
@@ -376,7 +376,7 @@
       "fstream": "$fstream"
     },
     "linkify-it": "5.0.2",
-    "ws": "8.21.0",
+    "ws": "8.23.1",
     "@nodebook/core": {
       "zod": "$zod"
     },

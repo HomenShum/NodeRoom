@@ -1,0 +1,138 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+// @ts-expect-error plain .mjs script with no type declarations
+import { boardOutputs, boardRows, galleryMisses, readOutputPolicies, readPublicLanes, renderCaseGallery, renderProofBoard, renderPublicLanes, wilson } from "../scripts/proof-board.mjs";
+
+// Persona: a hiring manager or a benchmark author reads the README board and decides whether to
+// believe it. The board must show exactly what the release receipt says, and must never draw a
+// "how full" bar for a score whose scale the receipt does not state.
+const release = JSON.parse(readFileSync("docs/release/noderoom-proof-release.json", "utf8"));
+
+describe("README proof board", () => {
+  it("shows each lane's value as the release records it", () => {
+    const rows = boardRows(release) as Array<{ id: string; value: string; detail: string; fraction: number | null; official: boolean; costUsd: number }>;
+    const byId = Object.fromEntries(rows.map((row) => [row.id, row]));
+
+    for (const lane of release.results.spreadsheets) {
+      expect(byId[lane.id].detail).toBe(`${lane.passCount.toLocaleString("en-US")} of ${lane.cases.toLocaleString("en-US")} passed`);
+      expect(byId[lane.id].fraction).toBe(lane.passRate);
+      expect(Math.abs(lane.passRate - lane.passCount / lane.cases)).toBeLessThan(1e-6); // the receipt's rate matches its own counts
+      expect(byId[lane.id].official).toBe(lane.status === "official_scored");
+    }
+    for (const lane of release.results.external) {
+      expect(Number(byId[lane.id].value)).toBeCloseTo(lane.primaryMetric.value, 2);
+      expect(byId[lane.id].costUsd).toBe(lane.providerCostUsd);
+    }
+  });
+
+  // Persona: a reader comparing agents sees "Finch 0.087, official scorer" and takes it as what the
+  // NodeRoom agent scored. The repository's own output manifests say those outputs were a baseline:
+  // an unchanged or placeholder file, no agent. The board has to say so on the row.
+  it("marks a lane as baseline when its own output manifest says no agent produced the outputs", () => {
+    const policies = readOutputPolicies(release) as Record<string, string>;
+    // Pinned to the committed manifests, so a manifest that goes missing fails here instead of silently unmarking a row.
+    expect(Object.keys(policies).sort()).toEqual(["finauditing", "finch", "workstreambench"]);
+    for (const id of Object.keys(policies)) expect(policies[id], id).toMatch(/baseline/i);
+
+    const rows = boardRows(release) as Array<{ id: string; basis: string; baseline?: boolean; official: boolean }>;
+    const marked = rows.filter((row) => row.baseline).map((row) => row.id).sort();
+    expect(marked).toEqual(["finauditing", "finch", "workstreambench"]);
+    for (const row of rows.filter((r) => r.baseline)) expect(row).toMatchObject({ basis: "baseline output, no agent run", official: false });
+    for (const lane of release.results.spreadsheets) expect(rows.find((row) => row.id === lane.id)!.baseline, lane.id).toBeUndefined();
+
+    const svg = renderProofBoard(release, "light");
+    expect(svg.match(/baseline output, no agent run<\/text>/g)).toHaveLength(3);
+    expect(svg).toContain("3 of 6 lanes scored a baseline output, not an agent run");
+    expect(svg).not.toContain("proves the agent produced an answer");
+
+    // A lane whose manifest describes a real model run is not marked, and the board drops the baseline wording.
+    const real = boardRows(release, { finch: "Model outputs from the room agent, one workbook per task." }) as Array<{ id: string; baseline?: boolean; basis: string }>;
+    expect(real.find((row) => row.id === "finch")).toMatchObject({ baseline: false, basis: "official scorer" });
+  });
+
+  it("draws a bar only where the scale is definitional, and labels a proxy judge as not official", () => {
+    const rows = boardRows(release) as Array<{ id: string; fraction: number | null; basis: string }>;
+    const withBar = rows.filter((row) => row.fraction !== null).map((row) => row.id);
+    expect(withBar).toEqual(["spreadsheetbench-v1", "spreadsheetbench-verified-400", "spreadsheetbench-v2", "finauditing"]);
+    expect(rows.find((row) => row.id === "spreadsheetbench-verified-400")?.basis).toBe("proxy judge, not official");
+
+    const svg = renderProofBoard(release, "light") as string;
+    expect(svg).toContain("proxy judge, not official");
+    expect(svg).toContain("Coverage is not quality.");
+    // No summed cost and no lane count: the rows mix candidate and judge cost, and one lane is a subset of another.
+    expect(svg).not.toMatch(/in total|\d+ public benchmark lanes/);
+    expect(svg).toContain("scale not stated");
+    expect(svg).not.toContain("scale in receipt"); // the receipts carry no scale field
+    expect(svg).not.toMatch(/<animate|@keyframes|transition/); // a trust surface carries no motion
+  });
+
+  it("matches the committed images, so a changed receipt cannot leave a stale picture", () => {
+    for (const theme of ["light", "dark"]) {
+      expect(readFileSync(`docs/release/media/proof-board-${theme}.svg`, "utf8")).toBe(renderProofBoard(release, theme));
+      expect(readFileSync(`docs/release/media/public-lanes-${theme}.svg`, "utf8")).toBe(renderPublicLanes(readPublicLanes(), theme));
+    }
+    // Every generated image, the case galleries included, through the same list the writer uses.
+    const outputs = boardOutputs(release);
+    expect(outputs.map(([path]: string[]) => path)).toContain("docs/release/media/case-gallery-finqa-first50-light.svg");
+    for (const [path, fresh] of outputs) expect(readFileSync(path, "utf8"), path).toBe(fresh);
+  });
+
+  // Persona: a reader deciding whether to trust "43 of 50". They count the cells and read the misses.
+  // A gallery that hid a miss, or showed the reference in a different unit from the answer, would mislead them.
+  it("shows every case in the gallery and lists every miss, in the unit the agent answered in", () => {
+    const [lane] = readPublicLanes();
+    const misses = galleryMisses(lane);
+    const svg = renderCaseGallery(lane, "light");
+
+    expect(misses.map((m: { id: string }) => m.id)).toEqual(lane.results.filter((c: { correct: boolean }) => !c.correct).map((c: { id: string }) => c.id));
+    expect(misses).toHaveLength(lane.summary.cases - lane.summary.correct);
+    // One cell per case: filled for correct, outlined for missed. The header marker and the two legend swatches are extra.
+    expect(svg.match(/rx="3" fill="#D97757"/g)).toHaveLength(lane.summary.correct);
+    expect(svg.match(/rx="3" fill="none"/g)).toHaveLength(misses.length);
+    expect(svg).toContain("not the official metric");
+    // Stored as the ratio 0.06757; the agent said 8.61%. Shown side by side as percentages.
+    expect(misses[0]).toMatchObject({ id: "SYY/2006/page_71.pdf-1", reference: "6.76%", said: "8.61%" });
+    // A refusal is shown as the agent's words, not turned into a number.
+    expect(misses.find((m: { id: string }) => m.id === "PNC/2012/page_68.pdf-2")).toMatchObject({ reference: "-8.42%" });
+    expect(misses.find((m: { id: string }) => m.id === "PNC/2012/page_68.pdf-2")!.said).toMatch(/^Cannot be determined/);
+
+    // With no misses the gallery says so and draws no outlined cell.
+    const clean = { ...lane, summary: { ...lane.summary, correct: lane.summary.cases }, results: lane.results.map((c: object) => ({ ...c, correct: true })) };
+    expect(galleryMisses(clean)).toEqual([]);
+    expect(renderCaseGallery(clean, "dark")).toContain("No case was missed in this run.");
+    expect(renderCaseGallery(clean, "dark")).not.toContain('rx="3" fill="none"');
+  });
+
+  it("keeps exploration lanes visibly apart from the certified release", () => {
+    const lanes = readPublicLanes() as Array<{ title: string; summary: { correct: number; cases: number }; scorer: { official: boolean } }>;
+    expect(lanes.length).toBeGreaterThan(0);
+    const svg = renderPublicLanes(lanes, "light") as string;
+    expect(svg).toContain("EXPLORATION LANES · UNOFFICIAL");
+    expect(svg).toContain("Not part of the certified proof release.");
+    for (const lane of lanes) {
+      // Counts are written with thousands separators (1,147), as the board prints them.
+      expect(svg).toContain(`${lane.summary.correct.toLocaleString("en-US")} of ${lane.summary.cases.toLocaleString("en-US")} correct, one run`);
+      if (!lane.scorer.official) expect(svg).toContain("our scorer, not the official metric");
+    }
+    // The certified board must not pick up an exploration lane by accident.
+    expect(renderProofBoard(release, "light")).not.toContain(lanes[0].title);
+    expect(svg).not.toMatch(/<animate|@keyframes|transition/);
+  });
+
+  it("keeps the README's hand-written exploration sentence equal to the receipt", () => {
+    const readme = readFileSync("README.md", "utf8");
+    for (const lane of readPublicLanes() as Array<{ path: string; summary: { correct: number; cases: number } }>) {
+      expect(readme, `README states the count in ${lane.path}`).toContain(`${lane.summary.correct.toLocaleString("en-US")} of ${lane.summary.cases.toLocaleString("en-US")} correct`);
+      expect(readme).toContain(lane.path);
+    }
+    expect(readme).toContain("Exploration lanes are unofficial");
+  });
+
+  it("draws an honest interval for a small sample", () => {
+    const [low, high] = wilson(43, 50) as [number, number];
+    expect(low).toBeCloseTo(0.738, 2);
+    expect(high).toBeCloseTo(0.931, 2);
+    expect(wilson(0, 10)[0]).toBe(0);
+    expect(wilson(10, 10)[1]).toBe(1);
+  });
+});

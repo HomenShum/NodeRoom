@@ -20,7 +20,8 @@ for (const scenario of SHELL_SCENARIOS) {
       localStorage.setItem("noderoom:tour:v1", "done");
       localStorage.setItem("noderoom:focusMode:v1", JSON.stringify({ enabled: false, paused: false }));
     });
-    await page.goto("/?mode=memory&surface=desktop&demo=INVESTIGATION&name=Analyst&focusMode=0", { waitUntil: "domcontentloaded" });
+    // layout=workspace: this contract measures the work surface inside the three-panel shell.
+    await page.goto("/?mode=memory&surface=desktop&demo=INVESTIGATION&name=Analyst&focusMode=0&layout=workspace", { waitUntil: "domcontentloaded" });
     await expect(page.getByTestId("artifact-panel")).toBeVisible({ timeout: 30_000 });
     await page.getByTestId("investigation-tab").click();
 

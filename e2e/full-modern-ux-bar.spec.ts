@@ -205,7 +205,8 @@ test.describe("full modern UX release bar", () => {
       }
     });
 
-    await page.goto("/?mode=memory", { waitUntil: "domcontentloaded" });
+    // layout=workspace: this bar checks the full workspace shell (work surface, tabs, status strip).
+    await page.goto("/?mode=memory&layout=workspace", { waitUntil: "domcontentloaded" });
     await expect(page.getByRole("button", { name: "NodeRoom home" })).toBeVisible();
     await expect(page.getByRole("heading", { name: /Work with AI\. Review every change\./ })).toBeVisible();
     await expect(page.getByTestId("join-room-code")).toHaveAttribute("placeholder", "ENTER CODE");
