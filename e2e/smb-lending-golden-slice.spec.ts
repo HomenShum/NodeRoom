@@ -13,7 +13,9 @@ test("governs request, evidence verification, packet export/reopen, and reload",
   page.on("pageerror", (error) => pageErrors.push(error.message));
   page.on("console", (message) => { if (message.type() === "error") consoleErrors.push(message.text()); });
 
-  await page.goto("/#smb-lending");
+  // layout=workspace: this path starts from the signal tape's review chip, which only the full
+  // workspace shows. The chat-first default is covered by the scenario below.
+  await page.goto("/?layout=workspace#smb-lending");
   await page.evaluate((key) => window.localStorage.removeItem(key), STATE_KEY);
   await page.reload();
 
@@ -73,6 +75,56 @@ test("governs request, evidence verification, packet export/reopen, and reload",
   expect(pageErrors).toEqual([]);
   expect(consoleErrors).toEqual([]);
 });
+
+// Persona: a credit analyst opens the lending room link for the first time, with no layout choice
+// stored, and wants to ask the agent about the missing bank statements. The room opens chat-first,
+// where the status rail is hidden. The fixed proof bar used to float over that rail; without it the
+// bar landed on the composer's Send and attach buttons (found 2026-11-29 when chat became the default).
+for (const viewport of [
+  { name: "wide", width: 1440, height: 900 },
+  { name: "mid band", width: 1100, height: 800 },
+]) {
+  test(`chat-first default on ${viewport.name}: the proof bar leaves every composer control clickable`, async ({ page }) => {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await page.goto("/#smb-lending");
+    await expect(page.locator(".r-app")).toHaveAttribute("data-layout", "chat");
+    const proofBar = page.getByTestId("smb-lending-proof-bar");
+    await expect(proofBar).toBeVisible();
+    const composer = page.getByTestId("chat-composer");
+    await expect(composer).toBeVisible();
+
+    const coveredControls = () => page.evaluate(() => {
+      const panel = document.querySelector('[data-testid="copilot-panel"]')!;
+      const composerTop = document.querySelector('[data-testid="chat-composer"]')!.getBoundingClientRect().top;
+      return Array.from(panel.querySelectorAll<HTMLElement>("button, textarea"))
+        .filter((control) => control.getBoundingClientRect().bottom > composerTop && control.getClientRects().length > 0)
+        .filter((control) => {
+          const box = control.getBoundingClientRect();
+          const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+          return !hit || !!hit.closest('[data-testid="smb-lending-proof-bar"]');
+        })
+        .map((control) => control.getAttribute("aria-label") ?? control.textContent?.trim() ?? control.tagName);
+    });
+    expect(await coveredControls(), "conversation alone: no composer control sits under the proof bar").toEqual([]);
+    const panelBox = (await page.getByTestId("copilot-panel").boundingBox())!;
+    const barBox = (await proofBar.boundingBox())!;
+    expect(panelBox.y + panelBox.height, "the conversation ends above the proof bar").toBeLessThanOrEqual(barBox.y);
+
+    await page.getByRole("button", { name: "Toggle Work Surface panel" }).click();
+    const work = page.getByTestId("artifact-panel");
+    await expect(work).toBeVisible();
+    expect(await coveredControls(), "beside the work surface: still nothing under the proof bar").toEqual([]);
+    const workBox = (await work.boundingBox())!;
+    expect(workBox.y + workBox.height, "the work surface ends above the proof bar too").toBeLessThanOrEqual((await proofBar.boundingBox())!.y);
+
+    // The real action: type a question and press the Send button with the mouse.
+    await composer.fill("Which bank statements are still missing?");
+    await page.getByRole("button", { name: "Send message" }).click();
+    await expect(page.getByRole("log").getByText("Which bank statements are still missing?")).toBeVisible();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(1);
+  });
+}
 
 for (const viewport of [
   { name: "tablet", width: 1024, height: 768 },

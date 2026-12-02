@@ -52,6 +52,37 @@ describe("proof release publishing", () => {
     expect(bundle.mediaReview).toMatchObject({ verdict: "publish", score: "16/16" });
   });
 
+  // Persona: a reader comparing agents sees "Finch: mean score 0.8" in the README table and takes it
+  // as what the agent scored. If the lane's output manifest says the scored files were a baseline,
+  // the table has to say so on that row, or the certified table overstates the agent.
+  it("marks a scored lane as a baseline when its output manifest says no agent produced the outputs", () => {
+    const input = fixture(true);
+    input.officialScores[0].output = { ...input.officialScores[0].output, generationPolicy: "Deterministic low-information baseline predictions; not an official model score claim." };
+    input.officialScores[1].output = { ...input.officialScores[1].output, generationPolicy: "No-provider local scaffold: source workbooks where available." };
+    input.officialScores[2].output = { ...input.officialScores[2].output, generationPolicy: "Workbooks written by the room agent, one per task." };
+    const bundle = buildProofReleaseBundle(input);
+    const readme = renderReadmeProofRelease(bundle);
+    const row = (title: string) => readme.split("\n").find((line) => line.startsWith(`| ${title} |`))!;
+
+    expect(bundle.results.external.map((item) => (item as { scoredOutputPolicy?: string }).scoredOutputPolicy)).toEqual(input.officialScores.map((item) => item.output!.generationPolicy));
+    expect(row("FinAuditing")).toContain("**baseline output, no agent run**");
+    expect(row("MBABench")).toContain("**baseline output, no agent run**");
+    // An agent-produced lane is not marked, and is not named in the note.
+    expect(row("Finch / FinWorkBench")).not.toContain("baseline");
+    expect(readme).toContain("> Baseline lanes (FinAuditing, MBABench): the scored outputs were an unchanged or placeholder baseline");
+    // Spreadsheet lanes never carry the mark: their receipts are agent edit plans.
+    expect(row("SpreadsheetBench V1")).not.toContain("baseline output");
+
+    // With no manifest policy at all (the older fixture shape) nothing is marked and no note is added.
+    const plain = renderReadmeProofRelease(buildProofReleaseBundle(fixture(true)));
+    expect(plain).not.toContain("baseline output, no agent run");
+    expect(plain).not.toContain("Baseline lanes");
+    // A lane that is not yet scored says "Not claimed" and is never called a baseline, whatever its manifest says.
+    const pending = fixture(false);
+    pending.officialScores[2].output = { ...pending.officialScores[2].output, generationPolicy: "No-op source-workbook baseline." };
+    expect(renderReadmeProofRelease(buildProofReleaseBundle(pending)).split("\n").find((line) => line.startsWith("| Finch"))).not.toContain("baseline");
+  });
+
   it("holds publication when a required accepted SpreadsheetBench receipt is absent", () => {
     const input = fixture(true);
     input.spreadsheetReports[0].officialReceipt = undefined;

@@ -1,0 +1,73 @@
+id: obs-langdock-canvas-1
+source:
+  url: https://mobbin.com/screens/579fb137-50fa-42d0-9222-4970f35648d5
+  app: Langdock
+  surface: Chat with a document canvas open
+  capturedVia: mobbin-live
+firstSeenAt: 2026-11-29
+lastVerifiedAt: 2026-11-29
+license:
+  pixelsStored: false
+  durableArtifact: facts-and-source-url-only
+
+facts:
+  - id: f1
+    kind: measurement
+    subject: column widths
+    property: share of viewport, left to right
+    value: "14 / 26 / 60"
+    unit: percent
+    locatorDescription: "Nav sidebar, chat column, canvas. Measured on a 768px-wide preview."
+
+  - id: f2
+    kind: relationship
+    subject: canvas
+    property: entry point
+    value: "an artifact card in the conversation with an expand control opens the canvas"
+    locatorDescription: "Card titled with the document name, under the Read step."
+
+  - id: f3
+    kind: relationship
+    subject: tool step
+    property: rendering
+    value: "one line with an icon and the file name, not a card"
+    locatorDescription: "Line beginning Read above the artifact card."
+
+  - id: f4
+    kind: count
+    subject: canvas header controls
+    property: count
+    value: 8
+    unit: controls
+    locatorDescription: "Close, paragraph style, bold, italic, undo, redo, copy, Export."
+
+  - id: f5
+    kind: relationship
+    subject: canvas header
+    property: save state
+    value: "a last-saved line sits under the document title"
+    locatorDescription: "Small text under the canvas title."
+
+  - id: f6
+    kind: count
+    subject: composer inner controls
+    property: count
+    value: 5
+    unit: controls
+    locatorDescription: "Plus, Canvas toggle, model picker, microphone, stop."
+
+problemTags:
+  - agent-edits-a-document
+  - artifact-beside-conversation
+intentTags:
+  - read-the-artifact-while-steering-the-agent
+layoutTags:
+  - three-column
+  - canvas-dominant
+interactionTags:
+  - none-observed-static-capture
+
+notRecorded:
+  - timing
+  - easing
+  - choreography
