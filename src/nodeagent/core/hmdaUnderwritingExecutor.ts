@@ -309,7 +309,8 @@ async function writeCell(
     next.set(elementId, result.version);
     return next;
   }
-  if ("conflict" in result && result.conflict) {
+  // "duplicate": our snapshot missed a cell someone created since. Same recovery as a conflict: re-read, retry as set.
+  if (("conflict" in result && result.conflict) || ("error" in result && result.error === "duplicate")) {
     const refreshed = await traced(traceCtx, "snapshot", { artifactId, purpose: "hmda_conflict_refresh" }, () => rt.snapshot(artifactId));
     const refreshedMap = versionMapForSnapshot(refreshed);
     const retryBase = refreshedMap.get(elementId) ?? 0;

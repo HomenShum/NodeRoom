@@ -350,6 +350,113 @@ describe("Convex semantic rebase write path", () => {
   });
 });
 
+// A "create" is for an id nobody has used. The in-memory engine refuses one for an existing id
+// ("duplicate", src/engine/roomEngine.ts). The live engine used to accept it whenever the op's
+// baseVersion matched, and replaced the existing value: a person's note could be overwritten by
+// someone else's create, an agent's retry, or the approval of a rebased agent proposal.
+describe("Convex create never overwrites an existing element", () => {
+  async function snapshot(t: ReturnType<typeof convexTest>, artifactId: Awaited<ReturnType<typeof seedRoom>>["artifactId"]) {
+    return t.run(async (ctx) => {
+      const artifact = await ctx.db.get(artifactId);
+      const el = (await ctx.db.query("elements").collect()).find((row) => String(row.artifactId) === String(artifactId) && row.elementId === CELL);
+      const versions = (await ctx.db.query("elementVersions").collect()).filter((row) => String(row.artifactId) === String(artifactId));
+      return {
+        artifactVersion: artifact?.version,
+        order: artifact?.order,
+        element: el ? { value: el.value, version: el.version, updatedBy: el.updatedBy?.id } : null,
+        versionRows: versions.length,
+        proposals: (await ctx.db.query("proposals").collect()).length,
+        semanticConflicts: (await ctx.db.query("semanticConflicts").collect()).length,
+      };
+    });
+  }
+
+  // Persona: Homen wrote a cell; Dev, another member, sends a create for the same id (a stale
+  // client, or two people picking the same id). Homen's value must survive whatever base Dev sends.
+  it("refuses another member's create on a person's existing cell at any base version", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seedRoom(t);
+    const devProof = await addMember(t, s.roomId);
+    const before = await snapshot(t, s.artifactId);
+
+    for (const baseVersion of [1, 0]) {
+      const created = await t.mutation(api.artifacts.applyCellEdit, {
+        roomId: s.roomId,
+        artifactId: s.artifactId,
+        elementId: CELL,
+        kind: "create",
+        value: `Dev at base ${baseVersion}`,
+        baseVersion,
+        proof: devProof,
+      });
+      expect(created).toEqual({ ok: false, reason: "duplicate" });
+    }
+
+    const after = await snapshot(t, s.artifactId);
+    expect(after).toEqual(before);
+    expect(after.element).toEqual({ value: "base", version: 1, updatedBy: s.hostActor.id });
+    expect(after.order).toEqual([CELL]);
+  });
+
+  // Persona: a NodeAgent writes with a stale snapshot, gets a conflict, and follows the edit_cell
+  // tool's advice to retry at the current version. Neither attempt may replace the human's cell,
+  // directly or through a proposal the host might approve without noticing it is a replacement.
+  it.each([true, false])("refuses an agent's create and its retry at the current version (autoAllow=%s)", async (autoAllow) => {
+    const t = convexTest(schema, modules);
+    const s = await seedRoom(t, { autoAllow });
+    const before = await snapshot(t, s.artifactId);
+
+    for (const baseVersion of [0, 1]) {
+      const result = await t.mutation(internal.artifacts.applyAgentCellEdit, {
+        roomId: s.roomId,
+        artifactId: s.artifactId,
+        elementId: CELL,
+        kind: "create",
+        value: `+5.0% agent at base ${baseVersion}`,
+        baseVersion,
+        actor: AGENT,
+      });
+      expect(result).toEqual({ ok: false, reason: "duplicate" });
+    }
+
+    const after = await snapshot(t, s.artifactId);
+    expect(after).toEqual(before);
+    expect(after.proposals).toBe(0);
+    expect(after.semanticConflicts).toBe(0);
+  });
+
+  // Persona: the host opens the review queue and approves a "create" proposal that was filed
+  // before this fix, when a stale agent create was rebased onto the cell's current version.
+  // Approving it must not replace the cell; the proposal stays pending so the host can reject it.
+  it("refuses to approve a stored create proposal whose element already exists", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seedRoom(t, { autoAllow: false });
+    const proposalId = await t.run((ctx) => ctx.db.insert("proposals", {
+      roomId: s.roomId,
+      artifactId: s.artifactId,
+      op: { opId: "legacy-rebased-create", artifactId: String(s.artifactId), elementId: CELL, kind: "create", value: "+5.0% agent", baseVersion: 1 },
+      author: AGENT,
+      review: { kind: "semantic_rebase", conflictId: "legacy", status: "needs_review", reason: "Stale agent patch rebased to review after committed work changed.", currentVersion: 1, tier: "human_review" },
+      status: "pending" as const,
+      createdAt: Date.now(),
+    }));
+    const before = await snapshot(t, s.artifactId);
+
+    const approved = await t.mutation(api.artifacts.resolveProposal, { proposalId, approve: true, requester: s.hostProof });
+    expect(approved).toMatchObject({ ok: false, reason: "duplicate" });
+
+    const after = await snapshot(t, s.artifactId);
+    expect(after).toEqual(before);
+    const pending = await t.query(api.artifacts.listProposals, { roomId: s.roomId, requester: s.hostProof });
+    expect(pending.map((proposal) => proposal.id)).toContain(String(proposalId));
+    const traces = await t.run((ctx) => ctx.db.query("traces").collect());
+    expect(traces.some((trace) => trace.type === "proposal_resolve_failed" && (trace.detail ?? "").includes("duplicate"))).toBe(true);
+
+    const rejected = await t.mutation(api.artifacts.resolveProposal, { proposalId, approve: false, requester: s.hostProof });
+    expect(rejected).toMatchObject({ ok: true });
+  });
+});
+
 async function seedRoom(
   t: ReturnType<typeof convexTest>,
   options: { autoAllow?: boolean; seedValue?: unknown } = {},

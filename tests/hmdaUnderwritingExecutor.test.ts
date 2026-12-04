@@ -81,6 +81,24 @@ describe("HMDA underwriting benchmark executor", () => {
     expect(rt.readWritten("r3__E")).toContain("high risk");
   });
 
+  // Persona: the benchmark job reads Sheet 1, but a teammate created cell r2__A after that read.
+  // The job's create for r2__A is refused as "duplicate" (the room engine never lets a create replace
+  // an existing cell). The job must re-read the sheet and write r2__A as an edit, not abort the run.
+  it("recovers when its create meets a cell someone created after its snapshot", async () => {
+    const rt = fakeRoomTools({ hiddenUntilRefresh: ["r2__A"] });
+    const result = await tryRunHmdaUnderwritingBenchmark({
+      rt,
+      goal: GOAL,
+      runtimeProfile: "benchmark_completion",
+      maxSteps: 200,
+      reserveMs: 1000,
+    });
+
+    expect(result?.stopReason).toBe("done");
+    expect(rt.readWritten("r2__A")).toBe("HMDA_LOW");
+    expect(rt.refusedCreates()).toEqual(["r2__A"]);
+  });
+
   it("does not intercept non-HMDA or non-benchmark jobs", async () => {
     expect(isHmdaUnderwritingBenchmarkGoal(GOAL, "benchmark_completion")).toBe(true);
     expect(isHmdaUnderwritingBenchmarkGoal(
@@ -134,13 +152,14 @@ function sourceRow(rowId: string, cells: Record<string, string>): RoomSnapshot["
   };
 }
 
-function targetSnapshot(values: Map<string, { value: unknown; version: number }>): RoomSnapshot {
+function targetSnapshot(values: Map<string, { value: unknown; version: number }>, hidden: ReadonlySet<string> = new Set()): RoomSnapshot {
   const rows: RoomSnapshot["rows"] = [];
   const elements: RoomSnapshot["elements"] = [];
   for (let r = 1; r <= 12; r++) {
     const cells: RoomSnapshot["rows"][number]["cells"] = {};
     for (const col of ["A", "B", "C", "D", "E", "F", "G", "H"]) {
       const id = `r${r}__${col}`;
+      if (hidden.has(id)) continue;
       const stored = values.get(id) ?? { value: "", version: 1 };
       cells[col] = { value: String(stored.value ?? ""), version: stored.version, locked: false };
       elements.push({ id, value: stored.value, version: stored.version, locked: false });
@@ -150,16 +169,21 @@ function targetSnapshot(values: Map<string, { value: unknown; version: number }>
   return { artifactId: "target", version: 1, kind: "sheet", rows, elements };
 }
 
-function fakeRoomTools(): RoomTools & { readWritten(id: string): unknown } {
+// hiddenUntilRefresh: cells that exist but are missing from the job's first read of Sheet 1, as if a
+// teammate created them just after it. They appear once a write to them has been refused.
+function fakeRoomTools(options: { hiddenUntilRefresh?: string[] } = {}): RoomTools & { readWritten(id: string): unknown; refusedCreates(): string[] } {
   const targetValues = new Map<string, { value: unknown; version: number }>();
   for (let r = 1; r <= 12; r++) {
     for (const col of ["A", "B", "C", "D", "E", "F", "G", "H"]) {
       targetValues.set(`r${r}__${col}`, { value: "", version: 1 });
     }
   }
+  const hidden = new Set(options.hiddenUntilRefresh ?? []);
+  const refused: string[] = [];
 
   return {
     readWritten: (id: string) => targetValues.get(id)?.value,
+    refusedCreates: () => [...refused],
     async listArtifacts() {
       return [
         { id: "target", title: "Sheet 1", kind: "sheet" },
@@ -167,11 +191,17 @@ function fakeRoomTools(): RoomTools & { readWritten(id: string): unknown } {
       ];
     },
     async snapshot(artifactId?: string) {
-      return artifactId === "source" ? sourceSnapshot() : targetSnapshot(targetValues);
+      return artifactId === "source" ? sourceSnapshot() : targetSnapshot(targetValues, hidden);
     },
     async editCell(elementId: string, value: unknown, baseVersion: number, artifactId?: string, kind?: "set" | "create"): Promise<EditOutcome> {
       if (artifactId !== "target") return { ok: false, error: "wrong_artifact" };
       const existing = targetValues.get(elementId);
+      // Same order as the room engine: a create never replaces an existing cell, whatever its base.
+      if (kind === "create" && existing) {
+        refused.push(elementId);
+        hidden.delete(elementId);
+        return { ok: false, error: "duplicate" };
+      }
       const actual = existing?.version ?? 0;
       if (actual !== baseVersion) return { ok: false, conflict: true, expected: baseVersion, actual };
       if (!existing && kind !== "create") return { ok: false, error: "missing_cell" };
