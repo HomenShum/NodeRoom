@@ -68,8 +68,9 @@ describe("capture always armed — palette capture through the engine", () => {
 
   // Persona: a team in a live room all hit Capture during the same moment of a meeting, or one
   // person pastes a batch. The time part of the id is then the same for every capture, so the
-  // random part alone has to keep them apart. The engine refuses a create against an id that
-  // exists (see the stale-base test below), so a collision here is a thought that never lands.
+  // random part alone has to keep them apart. A capture is a version-0 create, and both engines
+  // refuse one for an id that exists (see the stale-base test below), so a collision here is a
+  // thought that never lands. The wall's own Capture button uses the same newWallNoteId.
   // The id used to end in 4 base-36 characters (1.7 million values): 20,000 captures in one
   // millisecond collided about 119 times on average, and the 50-capture burst above failed on CI
   // once (2026-12-04) for the same reason at a much lower rate.

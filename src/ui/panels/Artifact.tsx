@@ -916,6 +916,12 @@ async function commit(store: RoomStore, roomId: string, me: Actor, artId: string
   if (!el || Object.is(el.value, value)) return null;
   return store.applyEdit({ roomId, op: { opId: crypto.randomUUID(), artifactId: artId, elementId, kind: "set", value, baseVersion: el.version }, actor: me });
 }
+/** Id for a new wall note, used by the wall's Capture button and the palette capture (buildWallCapture
+ *  in RoomShell.tsx). The suffix is 12 hex characters of a UUID: captures made in the same millisecond
+ *  must not share an id, because a version-0 create for an id that exists is refused and the note is lost. */
+export function newWallNoteId(): string {
+  return `s_${Date.now().toString(36)}_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
+}
 async function createElement(store: RoomStore, roomId: string, me: Actor, artId: string, elementId: string, value: unknown): Promise<EditFeedback> {
   return store.applyEdit({ roomId, op: { opId: crypto.randomUUID(), artifactId: artId, elementId, kind: "create", value, baseVersion: 0 }, actor: me });
 }
@@ -3940,9 +3946,8 @@ function Wall({ roomId, me, art, onOpenArtifact }: { roomId: string; me: Actor; 
   const addSticky = async () => {
     const colors = ["#E8C9B8", "#F2DE9B", "#BFD8D5", "#CFC7E8", "#D7E7B5"];
     const i = art.order.length;
-    const id = `s_${Date.now().toString(36)}_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`; // same id scheme as buildWallCapture in RoomShell.tsx
     try {
-      const res = await createElement(store, roomId, me, art.id, id, {
+      const res = await createElement(store, roomId, me, art.id, newWallNoteId(), {
         text: "New note",
         x: 0,
         y: 0,

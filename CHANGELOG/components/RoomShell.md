@@ -1,5 +1,23 @@
 # RoomShell
 
+## 2026-12-04 — One id function for both capture paths, and corrections after an independent check
+
+Both capture paths now call `newWallNoteId` (exported from `panels/Artifact.tsx`), so the
+20,000-capture test pins the wall's Capture button too; before, that button copied the id
+expression and no test covered it. The button builds the id inside its `try` again, so a
+failure still shows in the wall's error line instead of disappearing.
+
+Corrected wording from the entry below: "the engine refuses a create against an id that
+exists" holds for a capture, which is a version-0 create, in both engines. The live Convex
+engine accepts a create sent at an existing element's current version and overwrites it.
+That is older than this change and is recorded separately.
+
+**Commit**: this commit. **Author**: Claude Code session for Homen Shum.
+
+**Evidence**: `tests/captureThought.test.ts` ("keeps ids apart when thousands of captures share one millisecond")
+
+**Touches**: `qa/benchmark-timeout-budgets.md`
+
 ## 2026-12-04 — Stop wall captures made in the same millisecond from sharing an id
 
 A wall capture's id ended in 4 random base-36 characters. Captures made in the
