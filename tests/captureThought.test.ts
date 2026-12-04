@@ -15,7 +15,7 @@
  * (a stale-base create against an existing id is refused by the engine, not merged).
  */
 
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { RoomEngine } from "../src/engine/roomEngine";
 import { buildWallCapture } from "../src/ui/RoomShell";
 import type { Actor } from "../src/engine/types";
@@ -64,6 +64,25 @@ describe("capture always armed — palette capture through the engine", () => {
       ids.add(capture.elementId);
     }
     expect(eng.getArtifact(wall.id)!.order.length).toBe(51); // seed + 50
+  });
+
+  // Persona: a team in a live room all hit Capture during the same moment of a meeting, or one
+  // person pastes a batch. The time part of the id is then the same for every capture, so the
+  // random part alone has to keep them apart. A capture is a version-0 create, and both engines
+  // refuse one for an id that exists (see the stale-base test below), so a collision here is a
+  // thought that never lands. The wall's own Capture button uses the same newWallNoteId.
+  // The id used to end in 4 base-36 characters (1.7 million values): 20,000 captures in one
+  // millisecond collided about 119 times on average, and the 50-capture burst above failed on CI
+  // once (2026-12-04) for the same reason at a much lower rate.
+  it("keeps ids apart when thousands of captures share one millisecond", () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(1_800_000_000_000);
+    try {
+      const ids = new Set<string>();
+      for (let i = 0; i < 20_000; i++) ids.add(buildWallCapture({ order: [] }).elementId);
+      expect(ids.size).toBe(20_000);
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it("cycles the shared post-it palette by wall size, matching the wall's own Capture button", () => {
