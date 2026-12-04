@@ -455,6 +455,45 @@ describe("Convex create never overwrites an existing element", () => {
     const rejected = await t.mutation(api.artifacts.resolveProposal, { proposalId, approve: false, requester: s.hostProof });
     expect(rejected).toMatchObject({ ok: true });
   });
+
+  // Persona: a NodeAgent is blocked by Homen's lock and queues a draft that creates a cell, picking an
+  // id Homen already uses. When the lock lifts, the merge must neither replace Homen's cell nor file a
+  // proposal whose approval would replace it. A create whose value is already there counts as merged.
+  it("refuses a blocked draft's creates on an existing cell when the lock lifts, and files no proposal", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seedRoom(t);
+    const lock = await t.mutation(internal.locks.proposeLock, {
+      roomId: s.roomId,
+      artifactId: s.artifactId,
+      elementIds: [CELL],
+      holder: s.hostActor,
+      sessionId: "host-session",
+      reason: "human review",
+    });
+    if (!lock.ok) throw new Error("expected lock");
+    await t.mutation(internal.drafts.createDraft, {
+      roomId: s.roomId,
+      artifactId: s.artifactId,
+      author: AGENT,
+      blockedByLockId: String(lock.lockId),
+      note: "agent blocked draft",
+      ops: [
+        { opId: "create-at-current", artifactId: String(s.artifactId), elementId: CELL, kind: "create", value: "+5.0% agent", baseVersion: 1 },
+        { opId: "create-at-zero", artifactId: String(s.artifactId), elementId: CELL, kind: "create", value: "+6.0% agent", baseVersion: 0 },
+        { opId: "create-same-value", artifactId: String(s.artifactId), elementId: CELL, kind: "create", value: "base", baseVersion: 0 },
+      ],
+    });
+    const before = await snapshot(t, s.artifactId);
+
+    const released = await t.mutation(internal.locks.releaseLock, { lockId: lock.lockId, actor: s.hostActor });
+    expect(released.ok).toBe(true);
+    expect(released.merged[0]).toMatchObject({ verdict: "needs_review", applied: 1, conflicts: 2, proposalIds: [] });
+
+    const after = await snapshot(t, s.artifactId);
+    expect(after.element).toEqual({ value: "base", version: 1, updatedBy: s.hostActor.id });
+    expect(after.order).toEqual(before.order);
+    expect(after.proposals).toBe(0);
+  });
 });
 
 async function seedRoom(

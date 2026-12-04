@@ -929,6 +929,7 @@ const editErrorMsg = (f: EditFeedback) =>
     : f.reason === "conflict" ? "That cell changed since you opened it — your edit was reverted. Re-open it to see the new value."
     : f.reason === "locked" ? "That cell is locked by an agent right now."
       : f.reason === "pending_approval" ? "That agent edit is waiting for host approval."
+      : f.reason === "duplicate" ? "That item already exists, so nothing was replaced."
       // Restore-specific honest failures (convex/elementHistory.ts restoreElementVersion):
       : f.reason === "version_not_found" ? "That version is no longer in history — retention pruned it."
       : f.reason === "snapshot_truncated" ? "That snapshot was truncated for display and cannot be restored."
@@ -4268,6 +4269,7 @@ const proposalErrMsg = (reason?: string) =>
       : reason === "not_found" ? "That proposal no longer exists."
         : reason === "host_required" ? "Only the host can resolve proposals."
           : reason === "formula_protected" ? "Formula cells cannot be overwritten by scalar agent edits."
+          : reason === "duplicate" ? "This proposal would replace an item that already exists, so it can't be applied. Dismiss it."
           : "Couldn't apply this proposal — try again.";
 
 function compactTraceSummary(summary: string): string {

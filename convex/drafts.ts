@@ -141,7 +141,7 @@ export async function mergeBlockedDrafts(ctx: MutationCtx, roomId: Id<"rooms">, 
   for (const d of drafts) {
     if (d.blockedByLockId !== lockId) continue;
     const applied: string[] = [];
-    const conflicts: { opId: string; elementId: string }[] = [];
+    const conflicts: { opId: string; elementId: string; duplicate?: true }[] = [];
     let pendingOrder: string[] | undefined;
     let orderChanged = false;
 
@@ -152,6 +152,13 @@ export async function mergeBlockedDrafts(ctx: MutationCtx, roomId: Id<"rooms">, 
         continue;
       }
       const el = await getElement(ctx, d.artifactId, op.elementId);
+      // A create never replaces an existing element (artifacts.ts applyCellEditCore refuses it as "duplicate").
+      // Flag it but file no proposal below: approving a create over an existing element is refused too.
+      if (op.kind === "create" && el) {
+        if (JSON.stringify(el.value) === JSON.stringify(op.value)) applied.push(op.opId); // already there — no-op
+        else conflicts.push({ opId: op.opId, elementId: op.elementId, duplicate: true });
+        continue;
+      }
       const cur = el?.version ?? 0;
       if (cur === op.baseVersion) {
         if (op.kind === "create" || op.kind === "delete") {
@@ -186,7 +193,7 @@ export async function mergeBlockedDrafts(ctx: MutationCtx, roomId: Id<"rooms">, 
     if (conflicts.length && d.author.scope !== "private") {
       for (const conflict of conflicts) {
         const op = d.ops.find((candidate) => candidate.opId === conflict.opId);
-        if (!op) continue;
+        if (!op || conflict.duplicate) continue;
         const current = await getElement(ctx, d.artifactId, op.elementId);
         const proposalId = await ctx.db.insert("proposals", {
           roomId,

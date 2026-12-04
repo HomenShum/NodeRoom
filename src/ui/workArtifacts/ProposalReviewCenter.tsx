@@ -105,6 +105,7 @@ export function proposalReviewFeedbackMessage(feedback: ResolveProposalFeedback,
   if (feedback.reason === "not_found") return "That proposal no longer exists.";
   if (feedback.reason === "host_required") return "Only the host can resolve proposals.";
   if (feedback.reason === "formula_protected") return "Formula cells cannot be overwritten by scalar agent edits.";
+  if (feedback.reason === "duplicate") return "This proposal would replace an item that already exists, so it can't be applied. Reject it.";
   if (feedback.reason === "invalid_deck_object") return "This deck proposal is malformed and was not applied. Reject it or ask NodeAgent to create a new minimal slide patch.";
   return "Could not resolve this proposal. Try again.";
 }
