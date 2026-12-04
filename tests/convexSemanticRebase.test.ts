@@ -494,6 +494,69 @@ describe("Convex create never overwrites an existing element", () => {
     expect(after.order).toEqual(before.order);
     expect(after.proposals).toBe(0);
   });
+
+  // Persona: the agent's draft is blocked by Homen's lock on another cell. When that lock lifts, Dev
+  // is holding a lock on the cell the draft creates. The lock branch ran first and filed the create as
+  // a proposal nobody could approve; and the draft said "needs review" with nothing to review.
+  it("files no proposal for a draft's create on an existing cell that another member has locked, and says why", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seedRoom(t);
+    const dev = await addMember(t, s.roomId);
+    const lockOn = async (elementId: string, holder: typeof dev.actor, sessionId: string) => {
+      const lock = await t.mutation(internal.locks.proposeLock, { roomId: s.roomId, artifactId: s.artifactId, elementIds: [elementId], holder, sessionId, reason: "editing" });
+      if (!lock.ok) throw new Error(`expected lock on ${elementId}`);
+      return lock.lockId;
+    };
+    const hostLock = await lockOn("r_other__note", s.hostActor, "host-session");
+    await lockOn(CELL, dev.actor, "dev-session");
+    await t.mutation(internal.drafts.createDraft, {
+      roomId: s.roomId,
+      artifactId: s.artifactId,
+      author: AGENT,
+      blockedByLockId: String(hostLock),
+      note: "agent blocked draft",
+      ops: [{ opId: "create-under-dev-lock", artifactId: String(s.artifactId), elementId: CELL, kind: "create", value: "+5.0% agent", baseVersion: 0 }],
+    });
+
+    const released = await t.mutation(internal.locks.releaseLock, { lockId: hostLock, actor: s.hostActor });
+    expect(released.merged[0]).toMatchObject({ applied: 0, conflicts: 1, proposalIds: [] });
+
+    const after = await snapshot(t, s.artifactId);
+    expect(after.element).toEqual({ value: "base", version: 1, updatedBy: s.hostActor.id });
+    expect(after.proposals).toBe(0);
+    const traces = await t.run((ctx) => ctx.db.query("traces").collect());
+    const merge = traces.find((trace) => trace.type === "draft_conflict");
+    expect(merge?.summary).toMatch(/1 not replaced because (it|they) already exist/);
+  });
+
+  // Persona: two agents are blocked by the same lock and each drafts a create for the same new id.
+  // The first create lands when the lock lifts; the second must neither replace it nor file a proposal.
+  it("lands only the first of two blocked drafts that create the same new id", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seedRoom(t);
+    const SECOND = { kind: "agent" as const, id: "agent_b", name: "Second agent", scope: "public" as const };
+    await t.run((ctx) => ctx.db.insert("agentSessions", { roomId: s.roomId, agentId: SECOND.id, agentName: SECOND.name, scope: "public" as const, status: "working" as const, lastAction: "seeded", updatedAt: Date.now() }));
+    const lock = await t.mutation(internal.locks.proposeLock, { roomId: s.roomId, artifactId: s.artifactId, elementIds: [CELL], holder: s.hostActor, sessionId: "host-session", reason: "human review" });
+    if (!lock.ok) throw new Error("expected lock");
+    for (const [author, value] of [[AGENT, "note from A"], [SECOND, "note from B"]] as const) {
+      await t.mutation(internal.drafts.createDraft, {
+        roomId: s.roomId,
+        artifactId: s.artifactId,
+        author,
+        blockedByLockId: String(lock.lockId),
+        note: `${author.name} draft`,
+        ops: [{ opId: `create-${author.id}`, artifactId: String(s.artifactId), elementId: "r_new__note", kind: "create", value, baseVersion: 0 }],
+      });
+    }
+
+    await t.mutation(internal.locks.releaseLock, { lockId: lock.lockId, actor: s.hostActor });
+
+    const rows = await t.run(async (ctx) => (await ctx.db.query("elements").collect()).filter((row) => row.elementId === "r_new__note"));
+    expect(rows.map((row) => ({ value: row.value, version: row.version }))).toEqual([{ value: "note from A", version: 1 }]);
+    const after = await snapshot(t, s.artifactId);
+    expect(after.order?.filter((id: string) => id === "r_new__note")).toHaveLength(1);
+    expect(after.proposals).toBe(0);
+  });
 });
 
 async function seedRoom(

@@ -864,9 +864,12 @@ const writeLockedCellInputSchema = scalarOpInputObject.extend({
   artifactId: z.string().optional(),
 }).superRefine(addScalarOpIssues);
 
+// Both room engines refuse a create for an id that exists; production agents only see these tools, not edit_cell.
+const CREATE_DUPLICATE_GUIDANCE = " A \"create\" for an elementId that already exists never replaces it: the result is { ok:false, error:\"duplicate\" } (in a batch it may show as a conflict with expected 0 instead). Do not retry it as a create: use a fresh elementId for a new element, or read the cell and write it with kind \"set\" at its version.";
+
 const WRITE_LOCKED_CELL_TOOL: AgentTool = {
   name: "write_locked_cell",
-  description: "Production write path for a scalar, formula, or style-only cell. Optional fontColor accepts RGB/ARGB hex and is stored as canonical AARRGGBB; omission preserves an existing override. The runtime acquires the exact-cell lock, writes with CAS, releases in finally, and returns coordination evidence. Use this instead of propose_lock/edit_cell/release_lock when it is available.",
+  description: "Production write path for a scalar, formula, or style-only cell. Optional fontColor accepts RGB/ARGB hex and is stored as canonical AARRGGBB; omission preserves an existing override. The runtime acquires the exact-cell lock, writes with CAS, releases in finally, and returns coordination evidence. Use this instead of propose_lock/edit_cell/release_lock when it is available." + CREATE_DUPLICATE_GUIDANCE,
   schema: writeLockedCellInputSchema,
   execute: (a: { elementId?: string; cellId?: string; value: unknown; baseVersion?: number; version?: number; reason?: string; kind?: "set" | "create" | "delete"; artifactId?: string }, rt) =>
     writeWithManagedLock({ ...a, ...normalizeScalarOp(a), reason: a.reason, artifactId: a.artifactId }, rt),
@@ -925,14 +928,14 @@ const scalarParallelFields: ParallelField[] = [
 
 const WRITE_LOCKED_CELLS_TOOL: AgentTool = {
   name: "write_locked_cells",
-  description: "Production batch write path for scalar, formula, or style-only cells. Each op accepts value or formula plus an optional cached result, numFmt, and canonical fontColor. Style-only writes preserve the existing payload. The runtime acquires one exact-range lock, writes every op with CAS, releases in finally, and returns per-cell results plus coordination evidence. Prefer this over separate lock/edit/release calls for multi-cell work.",
+  description: "Production batch write path for scalar, formula, or style-only cells. Each op accepts value or formula plus an optional cached result, numFmt, and canonical fontColor. Style-only writes preserve the existing payload. The runtime acquires one exact-range lock, writes every op with CAS, releases in finally, and returns per-cell results plus coordination evidence. Prefer this over separate lock/edit/release calls for multi-cell work." + CREATE_DUPLICATE_GUIDANCE,
   schema: scalarBatchSchema,
   execute: (a: unknown, rt) => writeBatchWithManagedLock(normalizeBatchArgs(a, scalarParallelFields), rt),
 };
 
 const WRITE_LOCKED_CELL_RESULT_TOOL: AgentTool = {
   name: "write_locked_cell_result",
-  description: "Production write path for ENRICH, CLASSIFY, RESOLVE, CAPTURE, and COMPUTE cells. The runtime acquires/releases the lock around an evidence-bearing CellPayload so the model spends one write call instead of separate lock/edit/release calls.",
+  description: "Production write path for ENRICH, CLASSIFY, RESOLVE, CAPTURE, and COMPUTE cells. The runtime acquires/releases the lock around an evidence-bearing CellPayload so the model spends one write call instead of separate lock/edit/release calls." + CREATE_DUPLICATE_GUIDANCE,
   schema: scalarOpInputObject.extend({
     status: cellStatusSchema.default("complete"),
     confidence: z.coerce.number().min(0).max(1).optional(),
@@ -1038,7 +1041,7 @@ const resultBatchSchema = z.object({
 
 const WRITE_LOCKED_CELL_RESULTS_TOOL: AgentTool = {
   name: "write_locked_cell_results",
-  description: "Production batch write path for ENRICH, CLASSIFY, RESOLVE, CAPTURE, and COMPUTE cells. The runtime acquires one exact-range lock around evidence-bearing CellPayload writes, so the model spends one tool call for the range instead of separate lock/write/release calls.",
+  description: "Production batch write path for ENRICH, CLASSIFY, RESOLVE, CAPTURE, and COMPUTE cells. The runtime acquires one exact-range lock around evidence-bearing CellPayload writes, so the model spends one tool call for the range instead of separate lock/write/release calls." + CREATE_DUPLICATE_GUIDANCE,
   schema: resultBatchSchema,
   execute: async (a: unknown, rt) => {
     const normalized = normalizeBatchArgs(a, resultParallelFields, false);

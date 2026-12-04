@@ -146,17 +146,18 @@ export async function mergeBlockedDrafts(ctx: MutationCtx, roomId: Id<"rooms">, 
     let orderChanged = false;
 
     for (const op of d.ops) {
-      const lock = await activeLockOn(ctx, d.artifactId, op.elementId);
-      if (lock && !sameActor(lock.holder, d.author)) {
-        conflicts.push({ opId: op.opId, elementId: op.elementId });
-        continue;
-      }
       const el = await getElement(ctx, d.artifactId, op.elementId);
       // A create never replaces an existing element (artifacts.ts applyCellEditCore refuses it as "duplicate").
       // Flag it but file no proposal below: approving a create over an existing element is refused too.
+      // Checked before the lock branch, which would otherwise file it as a proposal nobody can approve.
       if (op.kind === "create" && el) {
         if (JSON.stringify(el.value) === JSON.stringify(op.value)) applied.push(op.opId); // already there — no-op
         else conflicts.push({ opId: op.opId, elementId: op.elementId, duplicate: true });
+        continue;
+      }
+      const lock = await activeLockOn(ctx, d.artifactId, op.elementId);
+      if (lock && !sameActor(lock.holder, d.author)) {
+        conflicts.push({ opId: op.opId, elementId: op.elementId });
         continue;
       }
       const cur = el?.version ?? 0;
@@ -224,7 +225,10 @@ export async function mergeBlockedDrafts(ctx: MutationCtx, roomId: Id<"rooms">, 
       }
     }
     const note = d.author.scope === "private" ? "[private draft]" : d.note;
-    await ctx.db.insert("traces", { roomId, ts: now, actor: d.author, type: conflicts.length ? "draft_conflict" : "draft_merged", summary: `Smart-merge (${verdict}): ${applied.length} applied, ${conflicts.length} flagged — ${note}`, detail: `smart_merge · ${applied.length} applied, ${conflicts.length} flagged → ${verdict}` });
+    // Duplicates file no proposal, so say so: otherwise "flagged" sends the host to an empty review queue.
+    const dups = conflicts.filter((conflict) => conflict.duplicate).length;
+    const flagged = `${conflicts.length} flagged${dups ? ` (${dups} not replaced because ${dups === 1 ? "it" : "they"} already exist${dups === 1 ? "s" : ""})` : ""}`;
+    await ctx.db.insert("traces", { roomId, ts: now, actor: d.author, type: conflicts.length ? "draft_conflict" : "draft_merged", summary: `Smart-merge (${verdict}): ${applied.length} applied, ${flagged} — ${note}`, detail: `smart_merge · ${applied.length} applied, ${conflicts.length} flagged${dups ? `, ${dups} duplicate` : ""} → ${verdict}` });
     results.push({ draftId: d._id, verdict, applied: applied.length, conflicts: conflicts.length, proposalIds });
   }
   return results;

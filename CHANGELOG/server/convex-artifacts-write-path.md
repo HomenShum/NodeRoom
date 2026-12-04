@@ -15,24 +15,32 @@ version conflict.
 
 Merging a blocked draft (`convex/drafts.ts` `mergeBlockedDrafts`, run when a lock
 lifts) had the same hole: a draft's create replaced an existing element when its
-`baseVersion` matched, and otherwise became a review proposal that could only
-replace it. Such a create is now flagged on the draft with no proposal filed; a
+`baseVersion` matched. Otherwise, unless its value was already there or the draft
+was private, it became a review proposal that could only replace the element; the
+same happened when another member held a lock on that element. Such a create is
+now flagged on the draft with no proposal filed, checked before the lock, and the
+merge trace says how many items were not replaced because they already exist. A
 create whose value is already there counts as merged.
 
 How the refusal reaches people and agents: the host's review messages
 (`proposalReviewFeedbackMessage` in `src/ui/workArtifacts/ProposalReviewCenter.tsx`
 and `proposalErrMsg` in `src/ui/panels/Artifact.tsx`) say the proposal would
 replace an existing item and should be rejected, instead of "try again", which
-could never succeed. A person's refused edit reads "That item already exists, so
-nothing was replaced." The `edit_cell` and `write_cell_result` agent tool
-descriptions (`src/nodeagent/skills/spreadsheet/cellMutator.ts`) tell the agent
-not to retry the same create and to pick a fresh id or edit with `set`.
+could never succeed. "Accept all" in the room activity panel counts these
+separately and says to reject them, instead of "Re-run the agent". A person's
+refused edit, including an undo, reads "That item already exists, so nothing was
+replaced." Every agent write tool that can create says what the refusal means:
+do not retry the same create; pick a fresh id or edit with `set`. That covers
+`edit_cell` and `write_cell_result`, and the four `write_locked_cell*` tools the
+live room's agent actually uses (`src/nodeagent/skills/spreadsheet/cellMutator.ts`).
 
 **Commit**: this commit. **Author**: Claude Code session for Homen Shum.
 
 **Evidence**: `tests/convexSemanticRebase.test.ts` ("Convex create never overwrites an existing element",
 including "refuses a blocked draft's creates on an existing cell when the lock lifts, and files no proposal"),
 `tests/artifactEditBundle.test.ts`, `tests/optimisticCellEdit.test.ts`, `tests/workArtifacts.test.ts`
-("keeps proposal review feedback honest about conflicts and host gates")
+("keeps proposal review feedback honest about conflicts and host gates"), `tests/cellHistoryUi.test.tsx`
+("TraceStrip — proposals that would replace an existing item"), `tests/managedLockTools.test.ts`
+("tells a production agent what a duplicate refusal means on every write tool it can create with")
 
 **Touches**: `components/DeckStoryboardWorkbench.md`, `server/hmda-underwriting-executor.md`

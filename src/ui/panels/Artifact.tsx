@@ -4107,18 +4107,21 @@ export function TraceStrip({ roomId, me, onOpenGraph }: { roomId: string; me: Ac
   const host = store.listMembers(roomId).some((m) => m.id === me.id && m.role === "host");
   const acceptAll = async () => {
     setAcceptingAll(true);
-    let ok = 0, conflict = 0, other = 0;
+    let ok = 0, conflict = 0, duplicate = 0, other = 0;
     try {
       // Aggregate outcomes: an approved-but-CAS-conflicted proposal drops from the pending list,
       // so report the conflict count here (persistent) rather than on the vanishing card.
       for (const p of proposals) {
         const fb = await store.resolveProposal(p.id, true, me);
-        if (fb.ok) ok++; else if (fb.reason === "conflict") conflict++; else other++;
+        if (fb.ok) ok++; else if (fb.reason === "conflict") conflict++; else if (fb.reason === "duplicate") duplicate++; else other++;
       }
     } finally { setAcceptingAll(false); }
-    setResolveMsg(conflict || other
-      ? `Approved ${ok}, ${conflict} conflict${conflict === 1 ? "" : "s"}${other ? `, ${other} failed` : ""} — changed cells were not overwritten. Re-run the agent.`
-      : ok ? `Approved ${ok}.` : null);
+    // A "duplicate" can never be approved and stays pending; re-running the agent won't clear it, rejecting will.
+    const notes = [
+      ...(conflict || other ? [`${conflict} conflict${conflict === 1 ? "" : "s"}${other ? `, ${other} failed` : ""} — changed cells were not overwritten. Re-run the agent.`] : []),
+      ...(duplicate ? [`${duplicate} would replace ${duplicate === 1 ? "an item that already exists — reject it" : "items that already exist — reject them"}.`] : []),
+    ];
+    setResolveMsg(notes.length ? `Approved ${ok}, ${notes.join(" ")}` : ok ? `Approved ${ok}.` : null);
   };
   // Only auto-scroll if the user hasn't scrolled up to read an earlier step.
   useEffect(() => { const el = ref.current; if (el && nearBottom.current) el.scrollTop = el.scrollHeight; }, [log.length]);
@@ -4269,7 +4272,7 @@ const proposalErrMsg = (reason?: string) =>
       : reason === "not_found" ? "That proposal no longer exists."
         : reason === "host_required" ? "Only the host can resolve proposals."
           : reason === "formula_protected" ? "Formula cells cannot be overwritten by scalar agent edits."
-          : reason === "duplicate" ? "This proposal would replace an item that already exists, so it can't be applied. Dismiss it."
+          : reason === "duplicate" ? "This proposal would replace an item that already exists, so it can't be applied. Reject it."
           : "Couldn't apply this proposal — try again.";
 
 function compactTraceSummary(summary: string): string {

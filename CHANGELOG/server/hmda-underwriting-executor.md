@@ -4,7 +4,8 @@
 
 If the job's first read of Sheet 1 missed a cell that someone created afterwards,
 its create for that cell was refused: as a version conflict by the live room (the
-create is sent at version 0) and as `duplicate` by the in-memory engine. The live
+create is sent at version 0) and, when the agent may write without review, as
+`duplicate` by the in-memory engine. The live
 room now answers `duplicate` as well (see `server/convex-artifacts-write-path.md`).
 The executor now treats `duplicate` like a conflict: it re-reads the sheet and
 writes the cell as an edit, instead of stopping with `hmda_write_failed`. On the

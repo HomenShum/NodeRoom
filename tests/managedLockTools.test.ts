@@ -530,6 +530,23 @@ describe("managed lock production tools", () => {
     expect(readArgs).toMatchObject({ artifactId: "source-workbook", elementIds: [] });
   });
 
+  // Persona: the live room's agent has only the production tools (no edit_cell) and adds an item with an
+  // id that already exists. The refusal is "duplicate"; the tool it used must say what to do instead of
+  // leaving the model to guess or retry the same create.
+  it("tells a production agent what a duplicate refusal means on every write tool it can create with", async () => {
+    const writers = PRODUCTION_ROOM_TOOLS.filter((tool) => tool.name.startsWith("write_locked_cell"));
+    expect(writers.map((tool) => tool.name).sort()).toEqual(["write_locked_cell", "write_locked_cell_result", "write_locked_cell_results", "write_locked_cells"]);
+    for (const tool of writers) expect(tool.description, tool.name).toMatch(/already exists[\s\S]*"duplicate"[\s\S]*fresh elementId[\s\S]*"set"/);
+
+    const { rt } = setup();
+    const [cell] = await rt.readRange(["r_rev__variance"]);
+    const writeLocked = PRODUCTION_ROOM_TOOLS.find((tool) => tool.name === "write_locked_cell")!;
+    const result = await writeLocked.execute({ elementId: "r_rev__variance", value: "agent note", baseVersion: 0, kind: "create", reason: "add a note" }, rt);
+    expect(result).toMatchObject({ ok: false, error: "duplicate" });
+    const [after] = await rt.readRange(["r_rev__variance"]);
+    expect(after).toMatchObject({ value: cell.value, version: cell.version });
+  });
+
   it("drafts instead of writing when another actor already owns the target lock", async () => {
     const { engine, d } = setup();
     const held = engine.proposeLock({

@@ -27,14 +27,14 @@
     },
     {
       "file": "src/nodeagent/skills/spreadsheet/cellMutator.ts",
-      "line": 1738,
+      "line": 1741,
       "pattern": "export const ROOM_TOOLS: AgentTool\\[\\] =",
       "title": "Tools are data, not code paths",
       "description": "`ROOM_TOOLS` is a plain array. A tool is a name, a description, a Zod schema, and an `execute` that forwards to the port. Adding a capability means adding an entry here — the loop does not change."
     },
     {
       "file": "src/nodeagent/skills/spreadsheet/cellMutator.ts",
-      "line": 1765,
+      "line": 1768,
       "pattern": "name: \"edit_cell\"",
       "title": "A tool description is user-facing text",
       "description": "This description is read at runtime by a language model. It states the protocol the model most easily gets wrong — 'baseVersion MUST be the version you last read', 'Never ignore a conflict' — and it explains a non-obvious result: `pendingApproval: true` is SUCCESS, do not retry.\n\nTreat editing a description as a behaviour change, because it is."
