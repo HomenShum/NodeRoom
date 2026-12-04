@@ -25,6 +25,10 @@
       "against": "the evaluator's formulas, re-typed",
       "largestDifference": 0.0
     },
+    "finsm-full-bare-reply": {
+      "against": "the evaluator's formulas, re-typed",
+      "largestDifference": 0.0
+    },
     "finsm-full-format-told": {
       "against": "the evaluator's formulas, re-typed",
       "largestDifference": 0.0
@@ -51,6 +55,10 @@
       "promptsUsedByMoreThanOneCase": 79,
       "ofThoseAnsweredMoreThanOneWay": 35
     },
+    "finsm-full-bare-reply": {
+      "promptsUsedByMoreThanOneCase": 79,
+      "ofThoseAnsweredMoreThanOneWay": 46
+    },
     "finsm-full-format-told": {
       "promptsUsedByMoreThanOneCase": 79,
       "ofThoseAnsweredMoreThanOneWay": 13
@@ -64,6 +72,31 @@
     "pairCasesWithAHitOnceTheFormWasTold": 201,
     "ofThoseWhereThePlainRunHadNamedARightMember": 30,
     "ofThoseWhereThePlainRunWasEmpty": 68
+  },
+  "finsmReplyLineCheck": {
+    "emptyLists": {
+      "ordinaryReplyLine": 132,
+      "bareReplyLine": 97,
+      "formatTold": 77
+    },
+    "answersContainingAnAxisEqualsMemberString": {
+      "ordinaryReplyLine": 4,
+      "bareReplyLine": 43,
+      "formatTold": 208
+    },
+    "pairCasesWithAHit": {
+      "of": 283,
+      "ordinaryReplyLine": 1,
+      "bareReplyLine": 6,
+      "formatTold": 201
+    },
+    "bareConceptCasesWithAHit": {
+      "of": 47,
+      "ordinaryReplyLine": 41,
+      "bareReplyLine": 41,
+      "formatTold": 41
+    },
+    "sameListInBothPlainRuns": 161
   },
   "rerunWithTheCommittedCode": {
     "finre-full": {

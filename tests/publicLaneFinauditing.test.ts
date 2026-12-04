@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 // @ts-expect-error plain .mjs module without type declarations
 import { normalizeLabel, parseTagList, scoreFinRE, scoreFinSM } from "../evals/public-lanes/finauditing/score.mjs";
-import { filingTools, parseCase, systemFor, wordingRule } from "../evals/public-lanes/finauditing/run";
+import { BARE_REPLY, PAIR_FORMAT_HINT, filingTools, parseCase, systemFor, wordingRule } from "../evals/public-lanes/finauditing/run";
 
 // Persona: someone reading the FinRE number on the README and asking two things. Would this scorer
 // have passed a wrong answer? And could the agent have been handed more than a real auditor gets?
@@ -138,6 +138,18 @@ describe("what the agent is given", () => {
     expect(systemFor("search", parsed.task)).toContain("search_filing");
     expect(systemFor("blind", parsed.task)).toContain("not available");
     expect(systemFor("full", parsed.task)).not.toContain("search_filing");
+  });
+
+  // The benchmark never tells the auditor an empty list is acceptable. The ordinary FinSM reply line
+  // does, so a run meant to stand for the benchmark's own setting must be able to leave that out.
+  it("the bare FinSM reply line adds only the wrapper: no example, no word about an empty list", () => {
+    const ordinary = systemFor("full", parsed.task, "finsm");
+    const bare = systemFor("full", parsed.task, "finsm", false, true);
+    expect(ordinary).toContain("[] if you find none");
+    expect(bare).toContain(BARE_REPLY);
+    expect(bare).not.toMatch(/if you find none|us-gaap:Revenues/);
+    expect(bare.replace(BARE_REPLY, "")).toBe(ordinary.replace(/\{"final":\[.*$/m, "")); // nothing else differs
+    expect(systemFor("full", parsed.task, "finsm", true, true)).toContain(PAIR_FORMAT_HINT);
   });
 
   it("the tools find evidence, stay bounded, and fail in words the agent can act on", async () => {

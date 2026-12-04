@@ -1,5 +1,30 @@
 # Public lane: FinAuditing (evals/public-lanes/finauditing)
 
+## 2026-12-04 — Measure what the harness's own reply line did to the plain FinSM run
+
+The write-up said the harness adds a reply line of its own to the plain FinSM
+run, that the line allows an empty list ("[] if you find none"), and that we
+had not measured what it caused. This measures it.
+
+New option `--bare-reply` (FinSM only): the reply line carries only the wrapper
+the harness needs, with no example and no word about an empty list. The 330
+cases were run again with it, same model and effort, whole filing.
+
+Result: empty lists fell from 132 to 97, and macro-F1 was 10.2% against 9.9%.
+On the 283 pair cases the agent got a hit in 1 with the ordinary line and in 6
+with the bare one; on the 47 bare-concept cases, in 41 both times. Our clause
+changed how often the agent gave up and barely changed how often it was right.
+One run each, so the 0.3-point difference is not read as an effect. The board
+and the root README are unchanged: they still show the 9.9% run, which shares
+its reply line with the format-told run beside it.
+
+Cost of the re-run: 330 model calls, 35.2 million prompt characters through a
+signed-in Codex CLI, no API charge.
+
+**Commit**: this commit. **Author**: Claude Code session for Homen Shum.
+
+**Evidence**: `docs/eval/public-lanes/finauditing/finsm-full-bare-reply.json`, `receipt-checks.json` (`finsmReplyLineCheck`), `tests/proofBoard.test.ts`, `tests/publicLaneFinauditing.test.ts`
+
 ## 2026-12-02 — Narrow two FinSM conclusions after an independent check
 
 An independent pass recomputed every number from the receipts and confirmed

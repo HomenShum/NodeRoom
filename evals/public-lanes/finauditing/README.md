@@ -1,6 +1,6 @@
 # FinAuditing, run with controls
 
-**Unofficial exploration lane. Run on 2026-12-02. Not part of the certified proof release.**
+**Unofficial exploration lane. Run on 2026-12-02; one FinSM row re-run on 2026-12-04. Not part of the certified proof release.**
 
 ## What this is, in plain words
 
@@ -64,6 +64,7 @@ the filing before answering.
 | Fixed list per question (control) | No model, no filing: one list per question, fitted on the reference answers | not counted | 61.1% | 48.2% | 17.1% |
 | No filing (control) | The task text and the question only | 0 of 330 | 0.0% | 0.0% | 0.0% |
 | Whole filing | The benchmark's task text | 25 of 330 | 12.2% | 10.2% | 9.9% |
+| Whole filing, bare reply line | The same, with our reply line cut down to its wrapper | 23 of 330 | 13.4% | 11.2% | 10.2% |
 | Whole filing, format told | The same, plus one line on how to write a pair | 52 of 330 | 67.1% | 58.7% | 43.4% |
 
 "avg" is the mean over the first 1, 5, 10 and 20 entries of the list, as the benchmark reports it.
@@ -87,10 +88,17 @@ once it was told the form, the plain run had named a right member in only 30 and
 empty list in 68. So the line changed what the agent went looking for. We have not separated how
 much of the gain is form and how much is the agent understanding the question better.
 
-*Our own reply line is part of the plain run.* The harness adds one line of its own to the
-benchmark's task text, saying how to reply. In FinSM that line repeats the benchmark's bare-concept
-example and allows an empty list. The plain run returned an empty list in 132 of 330 cases. We did
-not measure how much of that our line caused, so "the benchmark's task text" is accurate and "the
+*Our own reply line is part of the plain run, and it is not what held the score down.* The harness
+adds one line of its own to the benchmark's task text, saying how to reply. In FinSM that line
+repeats the benchmark's bare-concept example and adds "[] if you find none", which the benchmark
+never says. The plain run returned an empty list in 132 of 330 cases. To measure what our line
+caused, we ran the 330 cases again with a reply line that carries only the wrapper the harness
+needs (`--bare-reply`, the "bare reply line" row). Empty lists fell from 132 to 97, and macro-F1
+was 10.2% against 9.9%. On the 283 pair cases the agent got a hit in 1 with the ordinary line and
+in 6 with the bare one; on the 47 cases whose answer is bare concepts, in 41 both times. So our
+clause changed how often the agent gave up, and barely changed how often it was right. With one run
+each and no variance estimate, we do not read the 0.3-point difference as an effect. Every model
+run still gets a reply line from the harness, so "the benchmark's task text" is accurate and "the
 benchmark's prompt, unchanged" would not be.
 
 *This lane does not show that FinSM needs the filing.* With no filing the agent returned an empty
@@ -106,8 +114,8 @@ No method that answers the same prompt the same way can get more than 270 of 330
 
 For reference, the paper's best FinSM scores over the first 20 entries are 12.42% hit rate and
 10.17% macro-F1 (DeepSeek-V3, Table 5 of version 3, read on 2026-12-02). Our plain run scored 12.7%
-and 10.8% there. As with FinRE this is not like-for-like: a newer model, our reply line, and our
-port of the scorer.
+and 10.8% there, and 14.2% and 11.3% with the bare reply line. As with FinRE this is not
+like-for-like: a newer model, our reply line, and our port of the scorer.
 
 ## What was not done
 
@@ -146,7 +154,7 @@ npx --no-install tsx evals/public-lanes/finauditing/run.ts --task finre --mode r
 npx --no-install tsx evals/public-lanes/finauditing/run.ts --task finre --mode blind  --data finre.jsonl --out finre-blind.json  --limit 440 --launcher <codex wrapper>
 npx --no-install tsx evals/public-lanes/finauditing/run.ts --task finre --mode full   --data finre.jsonl --out finre-full.json   --limit 440 --launcher <codex wrapper>
 npx --no-install tsx evals/public-lanes/finauditing/run.ts --task finre --mode search --data finre.jsonl --out finre-search.json --limit 440 --launcher <codex wrapper>
-npx --no-install tsx evals/public-lanes/finauditing/run.ts --task finsm --mode full   --data finsm.jsonl --out finsm-full.json   --limit 330 --launcher <codex wrapper> [--format-hint]
+npx --no-install tsx evals/public-lanes/finauditing/run.ts --task finsm --mode full   --data finsm.jsonl --out finsm-full.json   --limit 330 --launcher <codex wrapper> [--format-hint] [--bare-reply]
 ```
 
 `export.py` leaves out the dataset's `dqc_id` column on purpose: in FinRE each value of it maps to

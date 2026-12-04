@@ -5,7 +5,7 @@
  *   python -I evals/public-lanes/finauditing/export.py <task parquet> <cases.jsonl>
  *   npx --no-install tsx evals/public-lanes/finauditing/run.ts --task finre|finsm --data <cases.jsonl>
  *        --out <receipt.json> --launcher <script that wraps `codex exec`>
- *        [--mode search|full|blind|rule] [--limit 30] [--offset 0] [--concurrency 8] [--format-hint]
+ *        [--mode search|full|blind|rule] [--limit 30] [--offset 0] [--concurrency 8] [--format-hint] [--bare-reply]
  *
  * Both tasks hand an auditor about 100,000 characters of one company's XBRL filing.
  * - finre: given two elements of the filing, say which of three kinds of structural error links them.
@@ -137,14 +137,21 @@ const SEARCH_RULES = [
  * agent the form and nothing about any answer. A run with it is our setting, not the benchmark's.
  */
 export const PAIR_FORMAT_HINT = 'Answer format, added by this harness: when the question asks for axis-member pairs, write each pair as one string "<axis>=<member>", both with their prefixes, for example "us-gaap:StatementClassOfStockAxis=us-gaap:CommonClassAMember".';
-export const systemFor = (mode: Mode, task: string, taskId: TaskId = "finre", formatHint = false): string => [
+/**
+ * FinSM only, off by default. The ordinary FinSM reply line repeats the benchmark's example and adds
+ * "[] if you find none", which the benchmark never says. This one carries only the wrapper the harness
+ * needs to read a reply, so the task text alone decides what the agent writes.
+ */
+export const BARE_REPLY = '{"final":<the JSON array the task above asks for>}';
+const replyForm = (taskId: TaskId, bareReply: boolean): string => (bareReply ? BARE_REPLY : TASKS[taskId].finalForm);
+export const systemFor = (mode: Mode, task: string, taskId: TaskId = "finre", formatHint = false, bareReply = false): string => [
   `THE TASK, as the benchmark states it:\n${task}`,
   ...(formatHint ? [PAIR_FORMAT_HINT] : []),
   mode === "search" ? `${SEARCH_RULES}\n${TASKS[taskId].searchHint}` : mode === "full" ? "The filing is given below." : "The filing is not available. Answer from the question alone.",
-  `Reply with ONLY one JSON object and nothing else. Do not run any command.\nWhen you are ready to answer: ${TASKS[taskId].finalForm}`,
+  `Reply with ONLY one JSON object and nothing else. Do not run any command.\nWhen you are ready to answer: ${replyForm(taskId, bareReply)}`,
 ].join("\n\n");
 
-export async function runCase(item: AuditCase, mode: Mode, taskId: TaskId = "finre", formatHint = false) {
+export async function runCase(item: AuditCase, mode: Mode, taskId: TaskId = "finre", formatHint = false, bareReply = false) {
   const task = TASKS[taskId];
   const stats = { calls: 0, ms: 0, parseErrors: 0, retries: 0, promptChars: 0 };
   const started = Date.now();
@@ -160,11 +167,11 @@ export async function runCase(item: AuditCase, mode: Mode, taskId: TaskId = "fin
     const tools = mode === "search" ? filingTools(parsed.sections) : [];
     const frame: ReasoningFrame = {
       frameId: `${taskId}:${item.id}`, goal: parsed.question, phase: "execute", status: "pending",
-      contextPack: { globalGoal: parsed.question, currentArtifactDigest: `FinAuditing ${task.name} public test case`, relevantCacheKeys: [], relevantOkfConceptIds: [], openQuestions: [], constraints: ["Read only. Use only the filing provided with this case."], expectedOutputSchema: task.finalForm },
+      contextPack: { globalGoal: parsed.question, currentArtifactDigest: `FinAuditing ${task.name} public test case`, relevantCacheKeys: [], relevantOkfConceptIds: [], openQuestions: [], constraints: ["Read only. Use only the filing provided with this case."], expectedOutputSchema: replyForm(taskId, bareReply) },
       toolAllowlist: tools.map((tool) => tool.name),
       evidenceState: { required: ["XBRL filing"], availableRefs: mode === "full" ? ["XBRL filing (in the prompt)"] : [], missingRefs: [], staleRefs: [] },
     };
-    const receipt = await runReasoningFrame({ rt: inMemoryRoomTools(), frame, tools, model: cliModel(stats, mode === "search" ? undefined : mode === "full" ? parsed.filing : "(withheld)"), maxSteps: mode === "search" ? MAX_STEPS : 1, includeRoomContext: false, systemPrompt: systemFor(mode, parsed.task, taskId, formatHint) });
+    const receipt = await runReasoningFrame({ rt: inMemoryRoomTools(), frame, tools, model: cliModel(stats, mode === "search" ? undefined : mode === "full" ? parsed.filing : "(withheld)"), maxSteps: mode === "search" ? MAX_STEPS : 1, includeRoomContext: false, systemPrompt: systemFor(mode, parsed.task, taskId, formatHint, bareReply) });
     const toolCalls = receipt.agentResult.trace.map((event) => event.tool);
     const read = task.read(receipt.agentResult.finalText);
     // In search mode an answer counts only if the agent was observed looking at the filing first.
@@ -185,6 +192,8 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("evals/public-lanes/finauditin
   if (mode === "rule" && taskId !== "finre") throw new Error("--mode rule exists for finre only");
   const formatHint = process.argv.includes("--format-hint");
   if (formatHint && taskId !== "finsm") throw new Error("--format-hint exists for finsm only");
+  const bareReply = process.argv.includes("--bare-reply");
+  if (bareReply && taskId !== "finsm") throw new Error("--bare-reply exists for finsm only");
   const task = TASKS[taskId];
   const dataPath = resolve(arg("data")!);
   const outPath = resolve(arg("out")!);
@@ -194,20 +203,20 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("evals/public-lanes/finauditin
   const offset = Math.max(0, Number(arg("offset", "0")));
   const cases = all.slice(offset, offset + Math.max(1, Number(arg("limit", "30")))); // file order, no selection
   const startedAt = new Date().toISOString();
-  const results = await pool(cases, concurrency, (item) => runCase(item, mode, taskId, formatHint), (done) => process.stdout.write(`\r${done.length}/${cases.length} done, ${done.filter((r) => r.correct).length} correct `));
+  const results = await pool(cases, concurrency, (item) => runCase(item, mode, taskId, formatHint, bareReply), (done) => process.stdout.write(`\r${done.length}/${cases.length} done, ${done.filter((r) => r.correct).length} correct `));
   const score = task.score(results.map((r) => ({ gold: r.gold, prediction: r.prediction })));
   const sum = (count: (r: (typeof results)[number]) => number) => results.reduce((n, r) => n + count(r), 0);
   const harness = { search: "NodeAgent runReasoningFrame, one frame per case, tools: list_sections, search_filing, read_lines", full: "NodeAgent runReasoningFrame, one frame per case, no tools, the filing in the prompt", blind: "NodeAgent runReasoningFrame, one frame per case, no tools and no filing (control)", rule: "none: a rule on the wording of the question, no model and no filing (control)" }[mode];
   const receipt = {
     schema: "noderoom.public-lane-receipt.v1",
     lane: `finauditing-${taskId}`,
-    title: `FinAuditing ${task.name} (${cases.length === all.length ? `all ${all.length}` : `cases ${offset + 1} to ${offset + cases.length} of ${all.length}`}, ${mode}${formatHint ? ", answer format told" : ""})`,
+    title: `FinAuditing ${task.name} (${cases.length === all.length ? `all ${all.length}` : `cases ${offset + 1} to ${offset + cases.length} of ${all.length}`}, ${mode}${formatHint ? ", answer format told" : ""}${bareReply ? ", bare reply line" : ""})`,
     dataset: { name: `FinAuditing ${task.name}`, source: task.source, paper: "https://arxiv.org/abs/2510.08886", file: "data/test-00000-of-00001.parquet, exported by export.py", exportSha256: createHash("sha256").update(raw).digest("hex"), license: "CC-BY-4.0", casesInFile: all.length, selection: `cases ${offset + 1} to ${offset + cases.length} in file order` },
-    harness, mode, formatHint,
+    harness, mode, formatHint, bareReply,
     wallSeconds: Math.round((Date.now() - Date.parse(startedAt)) / 1000),
     model: mode === "rule" ? { name: "none", apiCostUsd: 0 } : { name: arg("model", "gpt-6.1-terra"), effort: arg("effort", "medium"), route: "codex exec through a signed-in subscription CLI, read-only sandbox", apiCostUsd: 0, tokensRecorded: false },
     scorer: { name: task.metric, official: false, note: `The benchmark's own metric definitions (${task.evaluator} in github.com/The-FinAI/FinAuditing at cee2b4e5), ported to JavaScript in score.mjs. In search mode an answer counts only if the agent was observed searching or reading the filing.` },
-    caveats: [...task.caveats, ...(formatHint ? ["This run adds one line telling the agent how to write an axis-member pair. That is this harness's setting, not the benchmark's: do not compare it with published scores."] : []), "The dataset cuts each filing section at about 32,768 characters, so some evidence is missing for every method.", "One run, no repeats: no variance estimate."],
+    caveats: [...task.caveats, ...(formatHint ? ["This run adds one line telling the agent how to write an axis-member pair. That is this harness's setting, not the benchmark's: do not compare it with published scores."] : []), "The dataset cuts each filing section at about 32,768 characters, so some evidence is missing for every method.", ...(taskId === "finsm" && !bareReply ? ['The reply line of this run repeats the benchmark\'s example and adds "[] if you find none". The benchmark does not say that; a run with --bare-reply leaves it out.'] : []), "One run, no repeats: no variance estimate."],
     startedAt, finishedAt: new Date().toISOString(),
     summary: { cases: results.length, ...score,
       answeredWithoutLooking: results.filter((r) => !r.looked && r.answerMatch).length, runFailures: results.filter((r) => r.stopReason === "error").length, parseErrors: sum((r) => r.parseErrors), retries: sum((r) => r.retries),

@@ -7,7 +7,9 @@
 2. How much do answers vary inside one run? Many cases share a word-for-word identical prompt, so
    one run already contains repeats.
 3. FinSM: what did the plain run do on the cases whose reference answer is an axis=member pair?
-4. Optional: does a later re-run of the first cases with the committed code give the same answers?
+4. FinSM: did the harness's own reply line hold the plain run down? The same 330 cases were run again
+   with a reply line that adds only the wrapper (--bare-reply).
+5. Optional: does a later re-run of the first cases with the committed code give the same answers?
 """
 import collections
 import hashlib
@@ -66,7 +68,7 @@ for name in ("finre-rule", "finre-blind", "finre-full", "finre-search"):
     if name != "finre-rule":
         checks["repeatsInsideOneRun"][name] = repeats(run, finre_hash)
 
-for name in ("finsm-blind", "finsm-full", "finsm-full-format-told"):
+for name in ("finsm-blind", "finsm-full", "finsm-full-bare-reply", "finsm-full-format-told"):
     run = receipt(name)
     gold, pred = [r["gold"] for r in run["results"]], [r["prediction"] for r in run["results"]]
     worst = 0.0
@@ -90,6 +92,20 @@ checks["finsmPlainRunOnPairCases"] = {
     "pairCasesWithAHitOnceTheFormWasTold": len(hit_when_told),
     "ofThoseWhereThePlainRunHadNamedARightMember": sum(bool(half(r["gold"]) & set(r["prediction"])) for r in hit_when_told),
     "ofThoseWhereThePlainRunWasEmpty": sum(not r["prediction"] for r in hit_when_told),
+}
+
+# FinSM: the plain run next to the same run with the bare reply line, and next to the format-told run.
+bare = {r["id"]: r for r in receipt("finsm-full-bare-reply")["results"]}
+pair_ids = {r["id"] for r in pair_cases}
+single_cases = [r for r in plain["results"] if r["id"] not in pair_ids]
+hit = lambda r: bool(set(r["gold"]) & set(r["prediction"]))
+three = lambda rows, test: {"ordinaryReplyLine": sum(bool(test(r)) for r in rows), "bareReplyLine": sum(bool(test(bare[r["id"]])) for r in rows), "formatTold": sum(bool(test(told[r["id"]])) for r in rows)}
+checks["finsmReplyLineCheck"] = {
+    "emptyLists": three(plain["results"], lambda r: not r["prediction"]),
+    "answersContainingAnAxisEqualsMemberString": three(plain["results"], lambda r: any("=" in tag for tag in r["prediction"])),
+    "pairCasesWithAHit": {"of": len(pair_cases), **three(pair_cases, hit)},
+    "bareConceptCasesWithAHit": {"of": len(single_cases), **three(single_cases, hit)},
+    "sameListInBothPlainRuns": sum(r["prediction"] == bare[r["id"]]["prediction"] for r in plain["results"]),
 }
 
 if len(sys.argv) > 5:

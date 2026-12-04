@@ -186,7 +186,19 @@ describe("README proof board", () => {
     expect(checks.repeatsInsideOneRun["finsm-full"]).toEqual({ promptsUsedByMoreThanOneCase: 79, ofThoseAnsweredMoreThanOneWay: 35 });
     expect(checks.repeatsInsideOneRun["finre-blind"]).toEqual({ promptsUsedByMoreThanOneCase: 58, ofThoseAnsweredMoreThanOneWay: 24 });
     expect(checks.rerunWithTheCommittedCode["finre-search"]).toMatchObject({ cases: 40, sameAnswerAsTheRecordedRun: 40 });
+    // The harness's own reply line was measured, not argued about: the same 330 cases with a line that adds only the wrapper.
+    const bare = JSON.parse(readFileSync("docs/eval/public-lanes/finauditing/finsm-full-bare-reply.json", "utf8"));
+    expect(bare).toMatchObject({ bareReply: true, formatHint: false, mode: "full", dataset: { exportSha256: data.finsm.full.dataset.exportSha256 } });
+    expect(bare.summary).toMatchObject({ cases: 330, correct: 23, emptyPredictions: 97, runFailures: 0, parseErrors: 0 });
+    expect(bare.summary.macroF1AtAvg).toBeCloseTo(0.102, 3);
+    expect(checks.finsmReplyLineCheck).toEqual({
+      emptyLists: { ordinaryReplyLine: 132, bareReplyLine: 97, formatTold: 77 },
+      answersContainingAnAxisEqualsMemberString: { ordinaryReplyLine: 4, bareReplyLine: 43, formatTold: 208 },
+      pairCasesWithAHit: { of: 283, ordinaryReplyLine: 1, bareReplyLine: 6, formatTold: 201 },
+      bareConceptCasesWithAHit: { of: 47, ordinaryReplyLine: 41, bareReplyLine: 41, formatTold: 41 },
+      sameListInBothPlainRuns: 161,
+    });
     const lane = readFileSync("evals/public-lanes/finauditing/README.md", "utf8");
-    for (const said of ["15.7%, not 43.4%", "only 30 and had returned an\nempty list in 68", "132 of 330 cases", "35 of the 79", "24 of 58", "17.1% macro-F1 and a 61.1% hit rate", "138 distinct"]) expect(lane, said).toContain(said);
+    for (const said of ["15.7%, not 43.4%", "only 30 and had returned an\nempty list in 68", "132 of 330 cases", "35 of the 79", "24 of 58", "17.1% macro-F1 and a 61.1% hit rate", "138 distinct", "fell from 132 to 97", "10.2% against 9.9%", "a hit in 1 with the ordinary line and\nin 6 with the bare one", "in 41 both times", "14.2% and 11.3% with the bare reply line"]) expect(lane, said).toContain(said);
   });
 });
