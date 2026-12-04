@@ -1,0 +1,171 @@
+{
+  "schema": "noderoom.receipt-checks.v1",
+  "metricAgreement": {
+    "finre-rule": {
+      "against": "scikit-learn",
+      "largestDifference": 0.0
+    },
+    "finre-blind": {
+      "against": "scikit-learn",
+      "largestDifference": 1.1102230246251565e-16
+    },
+    "finre-full": {
+      "against": "scikit-learn",
+      "largestDifference": 0.0
+    },
+    "finre-search": {
+      "against": "scikit-learn",
+      "largestDifference": 2.220446049250313e-16
+    },
+    "finsm-blind": {
+      "against": "the evaluator's formulas, re-typed",
+      "largestDifference": 0.0
+    },
+    "finsm-full": {
+      "against": "the evaluator's formulas, re-typed",
+      "largestDifference": 0.0
+    },
+    "finsm-full-bare-reply": {
+      "against": "the evaluator's formulas, re-typed",
+      "largestDifference": 0.0
+    },
+    "finsm-full-format-told": {
+      "against": "the evaluator's formulas, re-typed",
+      "largestDifference": 0.0
+    },
+    "finmr-blind": {
+      "against": "the judge prompt's rules, re-typed",
+      "largestDifference": 0.0
+    },
+    "finmr-full": {
+      "against": "the judge prompt's rules, re-typed",
+      "largestDifference": 0.0
+    }
+  },
+  "repeatsInsideOneRun": {
+    "finre-blind": {
+      "promptsUsedByMoreThanOneCase": 58,
+      "ofThoseAnsweredMoreThanOneWay": 24
+    },
+    "finre-full": {
+      "promptsUsedByMoreThanOneCase": 58,
+      "ofThoseAnsweredMoreThanOneWay": 2
+    },
+    "finre-search": {
+      "promptsUsedByMoreThanOneCase": 58,
+      "ofThoseAnsweredMoreThanOneWay": 2
+    },
+    "finsm-blind": {
+      "promptsUsedByMoreThanOneCase": 79,
+      "ofThoseAnsweredMoreThanOneWay": 0
+    },
+    "finsm-full": {
+      "promptsUsedByMoreThanOneCase": 79,
+      "ofThoseAnsweredMoreThanOneWay": 35
+    },
+    "finsm-full-bare-reply": {
+      "promptsUsedByMoreThanOneCase": 79,
+      "ofThoseAnsweredMoreThanOneWay": 46
+    },
+    "finsm-full-format-told": {
+      "promptsUsedByMoreThanOneCase": 79,
+      "ofThoseAnsweredMoreThanOneWay": 13
+    },
+    "finmr-blind": {
+      "promptsUsedByMoreThanOneCase": 21,
+      "ofThoseAnsweredMoreThanOneWay": 0
+    },
+    "finmr-full": {
+      "promptsUsedByMoreThanOneCase": 21,
+      "ofThoseAnsweredMoreThanOneWay": 1
+    }
+  },
+  "finsmPlainRunOnPairCases": {
+    "pairCases": 283,
+    "returnedAnEmptyList": 129,
+    "namedARightMemberWithoutTheAxisPrefix": 30,
+    "macroF1AtAvgIfOnlyTheMemberHalfIsCompared": 0.15699315838273104,
+    "pairCasesWithAHitOnceTheFormWasTold": 201,
+    "ofThoseWhereThePlainRunHadNamedARightMember": 30,
+    "ofThoseWhereThePlainRunWasEmpty": 68
+  },
+  "finsmReplyLineCheck": {
+    "emptyWithTheOrdinaryLineAndNotWithTheBareOne": 46,
+    "emptyWithTheBareLineAndNotWithTheOrdinaryOne": 11,
+    "repeatedPromptsGivenBothAnEmptyListAndAListInOneRun": {
+      "ordinaryReplyLine": 10,
+      "bareReplyLine": 19
+    },
+    "emptyLists": {
+      "ordinaryReplyLine": 132,
+      "bareReplyLine": 97,
+      "formatTold": 77
+    },
+    "answersContainingAnAxisEqualsMemberString": {
+      "ordinaryReplyLine": 4,
+      "bareReplyLine": 43,
+      "formatTold": 208
+    },
+    "pairCasesWithAHit": {
+      "of": 283,
+      "ordinaryReplyLine": 1,
+      "bareReplyLine": 6,
+      "formatTold": 201
+    },
+    "bareConceptCasesWithAHit": {
+      "of": 47,
+      "ordinaryReplyLine": 41,
+      "bareReplyLine": 41,
+      "formatTold": 41
+    },
+    "sameListInBothPlainRuns": 161
+  },
+  "rerunWithTheCommittedCode": {
+    "finre-full": {
+      "cases": 40,
+      "sameAnswerAsTheRecordedRun": 40,
+      "startedAt": "2026-12-02T13:01:59.500Z"
+    },
+    "finre-search": {
+      "cases": 40,
+      "sameAnswerAsTheRecordedRun": 40,
+      "startedAt": "2026-12-02T13:02:24.048Z"
+    }
+  },
+  "finmrWholeFilingRun": {
+    "noFactOfTheAskedItemCarriesTheReferenceReportedValue": {
+      "cases": 128,
+      "allCorrect": 0,
+      "calculatedValueWrong": 0,
+      "reportedValueWrong": 128,
+      "notAnAnswerObject": 0,
+      "agentAnsweredZeroForTheReportedValue": 128
+    },
+    "theReferenceReportedValueCanBeRead": {
+      "cases": 204,
+      "allCorrect": 103,
+      "calculatedValueWrong": 81,
+      "reportedValueWrong": 20,
+      "notAnAnswerObject": 0
+    },
+    "signFlippedCasesWhereItCannotBeRead": 52,
+    "allCorrectIfTheTwoValuesHadToMatchAsText": 14,
+    "referenceValuesWrittenWithCommas": 528,
+    "calculatedIsTheReportedValueWithItsSignFlipped": {
+      "cases": 117,
+      "allCorrect": 11,
+      "calculatedValueWrong": 34,
+      "reportedValueWrong": 72,
+      "notAnAnswerObject": 0
+    },
+    "otherCases": {
+      "cases": 215,
+      "allCorrect": 92,
+      "calculatedValueWrong": 47,
+      "reportedValueWrong": 76,
+      "notAnAnswerObject": 0
+    },
+    "calculatedValueWrongAndTheAgentAnsweredZeroForIt": 46,
+    "answersWithAValueThatIsNotAPlainNumber": 0
+  }
+}

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error plain .mjs script with no type declarations
-import { boardOutputs, boardRows, galleryMisses, readOutputPolicies, readPublicLanes, renderCaseGallery, renderProofBoard, renderPublicLanes, wilson } from "../scripts/proof-board.mjs";
+import { boardOutputs, boardRows, finauditingPanels, galleryMisses, readFinauditing, readOutputPolicies, readPublicLanes, renderCaseGallery, renderFinauditingControls, renderProofBoard, renderPublicLanes, wilson } from "../scripts/proof-board.mjs";
 
 // Persona: a hiring manager or a benchmark author reads the README board and decides whether to
 // believe it. The board must show exactly what the release receipt says, and must never draw a
@@ -134,5 +134,122 @@ describe("README proof board", () => {
     expect(high).toBeCloseTo(0.931, 2);
     expect(wilson(0, 10)[0]).toBe(0);
     expect(wilson(10, 10)[1]).toBe(1);
+  });
+
+  // Persona: a benchmark author, or a hiring manager who knows evals, reads the FinAuditing picture
+  // and asks whether a high score there means anything. The picture must put the controls first and
+  // must not say more than the receipts do.
+  it("draws FinAuditing controls beside the agent runs, from the receipts", () => {
+    const data = readFinauditing();
+    const [finre, finsm, finmr] = finauditingPanels(data) as Array<{ rows: Array<{ label: string; control: boolean; value: number; detail: string }>; reading: string[] }>;
+    expect(finre.rows.map((row) => [row.control, row.detail])).toEqual([[true, "440 of 440"], [true, "353 of 440"], [false, "424 of 440"], [false, "418 of 440"]]);
+    expect(finre.rows[2].value).toBe(data.finre.full.summary.accuracy);
+    expect(finsm.rows.map((row) => row.control)).toEqual([true, true, false, false]);
+    expect(finsm.rows.map((row) => row.value)).toEqual([data.audit.finsm.fixedListPerQuestionFittedOnTheAnswers.macroF1AtAvg, 0, data.finsm.full.summary.macroF1AtAvg, data.finsm.told.summary.macroF1AtAvg]);
+    // The no-filing run is described as what it was (an abstention), and a no-model row sits beside it.
+    expect(finsm.rows[1].label).toMatch(/empty list every time/);
+    expect(finsm.rows[0].value).toBeGreaterThan(finsm.rows[2].value); // the fitted list beats the agent on the benchmark's task text
+    expect(finsm.reading.join(" ")).toContain("283 of 330");
+    expect(finsm.reading.join(" ")).toContain("128 cases");
+    // FinMR: two controls, then the agent. The panel says in words that no judge model was called.
+    expect(finmr.rows.map((row) => [row.control, row.detail])).toEqual([[true, "45 of 332"], [true, "0 of 332"], [false, "103 of 332"]]);
+    expect(finmr.rows[1].label).toMatch(/answered zero every time/);
+    expect(finmr.rows[2].value).toBe(data.finmr.full.summary.accuracy);
+    expect(finmr.reading.join(" ")).toContain("In 128 of 332 cases");
+    expect(finmr.reading.join(" ")).toContain("In all 128 the agent answered zero");
+    expect(finmr.reading.join(" ")).toMatch(/None was called here/);
+
+    const svg = renderFinauditingControls(data, "dark") as string;
+    for (const shown of ["100.0%", "80.2%", "96.4%", "95.0%", "17.1%", "9.9%", "43.4%", "13.6%", "31.0%", "UNOFFICIAL", "no judge model", "Three public audit tasks", "· control", "our setting, not the benchmark's", "In this release"]) expect(svg, shown).toContain(shown);
+    expect(svg).not.toMatch(/<animate|@keyframes|transition/); // a trust surface carries no motion
+    expect(boardOutputs(release).map(([path]: string[]) => path)).toContain("docs/release/media/finauditing-controls-dark.svg");
+  });
+
+  it("says the wording rule wins on FinRE only while the receipts say so", () => {
+    const data = readFinauditing();
+    expect(finauditingPanels(data)[0].reading[0]).toMatch(/^In this release the filing is not needed/);
+    // If a later model run beat the rule, the sentence must stop claiming the filing is not needed.
+    const better = { ...data, finre: { ...data.finre, rule: { ...data.finre.rule, summary: { ...data.finre.rule.summary, correct: 400, accuracy: 400 / 440 } } } };
+    expect(finauditingPanels(better)[0].reading[0]).not.toMatch(/not needed/);
+  });
+
+  // Persona: a reader who knows the benchmark scores FinMR with a judge model sees "31.0%" and asks
+  // what was actually measured. Every FinMR sentence in the write-up must have its number in a file,
+  // and the receipts must say in their own text that no judge was called.
+  it("pins the FinMR receipts, the audit of its data and the write-up to the same numbers", () => {
+    const data = readFinauditing();
+    for (const run of [data.finmr.blind, data.finmr.full]) {
+      expect(run.scorer.official).toBe(false);
+      expect(run.caveats.join(" ")).toMatch(/calls no judge, so it is not the benchmark's score/);
+      expect(run.summary).toMatchObject({ cases: 332, runFailures: 0, parseErrors: 0, structuralErrors: 0 });
+      expect(run.model.apiCostUsd).toBe(0);
+    }
+    expect(data.finmr.blind.summary).toMatchObject({ correct: 0, answeredZeroForBoth: 332, reportedValueRight: 15 });
+    expect(data.finmr.full.summary).toMatchObject({ correct: 103, extractionErrors: 148, calculationErrors: 81, reportedValueRight: 184, answeredZeroForBoth: 129 });
+    expect(data.finmr.full.summary.accuracy).toBeCloseTo(0.3102, 4);
+    expect(data.audit.finmr).toMatchObject({
+      cases: 332, distinctPrompts: 295, casesInThoseGroups: 50, exactAnswerCeiling: 307, everyReferenceAnswerIsTwoPlainNumbers: true,
+      calculatedIsTheReportedValueWithItsSignFlipped: 117, instanceSectionsCutBeforeTheirEnd: 185, referenceReportedValueIsZero: 15,
+      noFactOfTheAskedItemCarriesTheReferenceReportedValue: 128, ofThoseInstanceSectionCutBeforeItsEnd: 122, referenceReportedValueIsZeroAndTheItemHasNoFact: 3,
+      codeOnlyReaderThatFlipsTheSign: { allCorrect: 45, reportedValueRight: 184, reportedValueWrongOrNotFound: 148 },
+    });
+    expect(data.checks.finmrWholeFilingRun).toEqual({
+      noFactOfTheAskedItemCarriesTheReferenceReportedValue: { cases: 128, allCorrect: 0, calculatedValueWrong: 0, reportedValueWrong: 128, notAnAnswerObject: 0, agentAnsweredZeroForTheReportedValue: 128 },
+      theReferenceReportedValueCanBeRead: { cases: 204, allCorrect: 103, calculatedValueWrong: 81, reportedValueWrong: 20, notAnAnswerObject: 0 },
+      signFlippedCasesWhereItCannotBeRead: 52,
+      allCorrectIfTheTwoValuesHadToMatchAsText: 14,
+      referenceValuesWrittenWithCommas: 528,
+      calculatedIsTheReportedValueWithItsSignFlipped: { cases: 117, allCorrect: 11, calculatedValueWrong: 34, reportedValueWrong: 72, notAnAnswerObject: 0 },
+      otherCases: { cases: 215, allCorrect: 92, calculatedValueWrong: 47, reportedValueWrong: 76, notAnAnswerObject: 0 },
+      calculatedValueWrongAndTheAgentAnsweredZeroForIt: 46,
+      answersWithAValueThatIsNotAPlainNumber: 0,
+    });
+    expect(data.checks.repeatsInsideOneRun["finmr-full"]).toEqual({ promptsUsedByMoreThanOneCase: 21, ofThoseAnsweredMoreThanOneWay: 1 });
+    // If the sentence's condition stops holding, the board must stop saying it.
+    const guessed = { ...data, checks: { ...data.checks, finmrWholeFilingRun: { ...data.checks.finmrWholeFilingRun, noFactOfTheAskedItemCarriesTheReferenceReportedValue: { ...data.checks.finmrWholeFilingRun.noFactOfTheAskedItemCarriesTheReferenceReportedValue, agentAnsweredZeroForTheReportedValue: 100 } } } };
+    expect(finauditingPanels(guessed)[2].reading.join(" ")).not.toMatch(/In all 128/);
+    const lane = readFileSync("evals/public-lanes/finauditing/README.md", "utf8").replace(/\s+/g, " ");
+    for (const said of ["103 of 332", "45 of 332", "In 128 of the 332 cases", "In 122 of those 128", "one of the 185", "in all 128", "at most 204 of 332 (61.4%)", "103 of those 204 (50.5%)", "read it wrong in 20", "In 46 of the 81", "In 52 of the 117", "right in 45 and then gave the right calculated value in 11", "295 distinct prompts", "307 of 332", "13.86%", "not the benchmark's score", "No judge model was called", "528 of the 664", "would give 14 of 332, not 103", "evaluate-FinMR-example.ipynb", "did not test a guessing method"]) expect(lane, said).toContain(said);
+    const readme = readFileSync("README.md", "utf8");
+    for (const said of ["Three public audit tasks", "103 of 332 (31.0%)", "0 with no filing", "45 for code with no model", "In 128 of the 332 cases", "not by the benchmark's judge model"]) expect(readme, said).toContain(said);
+  });
+
+  it("keeps the format-told FinSM run labelled as ours in its own receipt and in the README", () => {
+    const data = readFinauditing();
+    expect(data.finsm.told.formatHint).toBe(true);
+    expect(data.finsm.full.formatHint).toBeUndefined(); // written before the option existed: that run could not have had the line
+    expect(data.finsm.told.caveats.join(" ")).toMatch(/not the benchmark's/);
+    for (const name of ["blind", "full", "search"]) expect(data.finre[name].annotations[0].text, name).toMatch(/answers all 440 FinRE cases correctly/);
+    const readme = readFileSync("README.md", "utf8");
+    for (const said of ["In this release FinRE", "answers all 440 cases", "424 with the whole filing", "418 searching it with tools", "353 with no filing", "283 of 330", "9.9% macro-F1", "43.4%", "our setting, not the benchmark's", "does not show that FinSM needs the filing", "scores 17.1%"]) expect(readme, said).toContain(said);
+    expect(data.audit.finsm).toMatchObject({ cases: 330, distinctPrompts: 183, casesInThoseGroups: 128, exactAnswerCeiling: 270, goldWrittenAsAxisEqualsMember: 283, goldWrittenAsBareConcepts: 47, promptsContainingAnAxisEqualsMemberString: 0, promptsContainingOneOfTheirOwnGoldPairs: 0, pairQuestionsThatSayAxisMemberPairs: 283 });
+    expect(data.audit.finsm.fixedListPerQuestionFittedOnTheAnswers.macroF1AtAvg).toBeCloseTo(0.1708, 4);
+    expect(data.audit.finre).toMatchObject({ cases: 440, distinctPrompts: 260, distinctConceptPairs: 138, everyNameEndingPairHasOneLabel: true });
+
+    // The lane write-up's remaining claims each have a number in a committed file.
+    const checks = JSON.parse(readFileSync("docs/eval/public-lanes/finauditing/receipt-checks.json", "utf8"));
+    for (const [name, check] of Object.entries(checks.metricAgreement) as Array<[string, { largestDifference: number }]>) expect(check.largestDifference, name).toBeLessThan(1e-12);
+    expect(checks.finsmPlainRunOnPairCases).toMatchObject({ pairCases: 283, returnedAnEmptyList: 129, pairCasesWithAHitOnceTheFormWasTold: 201, ofThoseWhereThePlainRunHadNamedARightMember: 30, ofThoseWhereThePlainRunWasEmpty: 68 });
+    expect(checks.finsmPlainRunOnPairCases.macroF1AtAvgIfOnlyTheMemberHalfIsCompared).toBeCloseTo(0.157, 3);
+    expect(checks.repeatsInsideOneRun["finsm-full"]).toEqual({ promptsUsedByMoreThanOneCase: 79, ofThoseAnsweredMoreThanOneWay: 35 });
+    expect(checks.repeatsInsideOneRun["finre-blind"]).toEqual({ promptsUsedByMoreThanOneCase: 58, ofThoseAnsweredMoreThanOneWay: 24 });
+    expect(checks.rerunWithTheCommittedCode["finre-search"]).toMatchObject({ cases: 40, sameAnswerAsTheRecordedRun: 40 });
+    // The harness's own reply line was measured, not argued about: the same 330 cases with a line that adds only the wrapper.
+    const bare = JSON.parse(readFileSync("docs/eval/public-lanes/finauditing/finsm-full-bare-reply.json", "utf8"));
+    expect(bare).toMatchObject({ bareReply: true, formatHint: false, mode: "full", dataset: { exportSha256: data.finsm.full.dataset.exportSha256 } });
+    expect(bare.summary).toMatchObject({ cases: 330, correct: 23, emptyPredictions: 97, runFailures: 0, parseErrors: 0 });
+    expect(bare.summary.macroF1AtAvg).toBeCloseTo(0.102, 3);
+    expect(checks.finsmReplyLineCheck).toEqual({
+      emptyWithTheOrdinaryLineAndNotWithTheBareOne: 46,
+      emptyWithTheBareLineAndNotWithTheOrdinaryOne: 11,
+      repeatedPromptsGivenBothAnEmptyListAndAListInOneRun: { ordinaryReplyLine: 10, bareReplyLine: 19 },
+      emptyLists: { ordinaryReplyLine: 132, bareReplyLine: 97, formatTold: 77 },
+      answersContainingAnAxisEqualsMemberString: { ordinaryReplyLine: 4, bareReplyLine: 43, formatTold: 208 },
+      pairCasesWithAHit: { of: 283, ordinaryReplyLine: 1, bareReplyLine: 6, formatTold: 201 },
+      bareConceptCasesWithAHit: { of: 47, ordinaryReplyLine: 41, bareReplyLine: 41, formatTold: 41 },
+      sameListInBothPlainRuns: 161,
+    });
+    const lane = readFileSync("evals/public-lanes/finauditing/README.md", "utf8");
+    for (const said of ["15.7%, not 43.4%", "only 30 and had returned an\nempty list in 68", "132 of 330 cases", "35 of the 79", "24 of 58", "17.1% macro-F1 and a 61.1% hit rate", "138 distinct", "fell from 132 to 97", "10.2% against 9.9%", "a hit in 1 with the\nordinary line and in 6 with the bare one", "in 41 both\ntimes", "We do not credit that fall", "10 of 79 repeated prompts", "14.2% and 11.3% with the bare reply line"]) expect(lane, said).toContain(said);
   });
 });

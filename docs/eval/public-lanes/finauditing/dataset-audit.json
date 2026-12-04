@@ -1,0 +1,100 @@
+{
+  "schema": "noderoom.dataset-audit.v1",
+  "generatedOn": "2026-12-04",
+  "dataset": {
+    "name": "FinAuditing",
+    "paper": "https://arxiv.org/abs/2510.08886",
+    "license": "CC-BY-4.0",
+    "files": [
+      "TheFinAI/FinRE data/test-00000-of-00001.parquet",
+      "TheFinAI/FinSM data/test-00000-of-00001.parquet",
+      "TheFinAI/FinMR data/test-00000-of-00001.parquet"
+    ]
+  },
+  "finre": {
+    "cases": 440,
+    "distinctPrompts": 260,
+    "casesSharingAPrompt": 238,
+    "sharedPromptsWithDifferentGold": 0,
+    "casesInThoseGroups": 0,
+    "exactAnswerCeiling": 440,
+    "distinctConceptPairs": 138,
+    "nameEndingsToLabel": [
+      {
+        "firstConceptEndsIn": "Axis",
+        "secondConceptEndsIn": "other",
+        "label": "CombinationErr",
+        "cases": 192
+      },
+      {
+        "firstConceptEndsIn": "other",
+        "secondConceptEndsIn": "Abstract",
+        "label": "Inappropriateness",
+        "cases": 142
+      },
+      {
+        "firstConceptEndsIn": "other",
+        "secondConceptEndsIn": "other",
+        "label": "Reversal",
+        "cases": 106
+      }
+    ],
+    "everyNameEndingPairHasOneLabel": true
+  },
+  "finsm": {
+    "cases": 330,
+    "distinctPrompts": 183,
+    "casesSharingAPrompt": 226,
+    "sharedPromptsWithDifferentGold": 32,
+    "casesInThoseGroups": 128,
+    "exactAnswerCeiling": 270,
+    "distinctQuestions": [
+      {
+        "cases": 158,
+        "question": "Question: Which axis-member pairs in the instance document report the concept \"ConcentrationRiskPercentage1\" with both \"ConcentrationRiskByTypeAxis\" and \"ConcentrationRiskByBenchmarkAxis\" but without any third axis, excluding cases where th"
+      },
+      {
+        "cases": 125,
+        "question": "Question: Which axis-member pairs in the instance document use the \"BalanceSheetLocationAxis\" or the \"IncomeStatementLocationAxis\" with a concept, but report only a single value instead of multiple values or extensible enumeration elements?"
+      },
+      {
+        "cases": 47,
+        "question": "Question: Which monetary concepts appear in the presentation linkbases for the Income Statement, Balance Sheet, Statement of Cash Flows, or Statement of Comprehensive Income but do not have a corresponding calculation relationship defined i"
+      }
+    ],
+    "goldWrittenAsAxisEqualsMember": 283,
+    "goldWrittenAsBareConcepts": 47,
+    "promptsContainingAnAxisEqualsMemberString": 0,
+    "promptsContainingOneOfTheirOwnGoldPairs": 0,
+    "pairQuestionsThatSayAxisMemberPairs": 283,
+    "promptOutputExample": "[\"us-gaap:Revenues\", \"us-gaap:OperatingIncomeLoss\"]",
+    "fixedListPerQuestionFittedOnTheAnswers": {
+      "note": "upper bound for answering with no filing; fitted on the reference answers, so not a fair method",
+      "hitRateAtAvg": 0.6106060606060606,
+      "recallAtAvg": 0.48152087824889217,
+      "macroF1AtAvg": 0.1707895371182026
+    }
+  },
+  "finmr": {
+    "cases": 332,
+    "distinctPrompts": 295,
+    "casesSharingAPrompt": 58,
+    "sharedPromptsWithDifferentGold": 18,
+    "casesInThoseGroups": 50,
+    "exactAnswerCeiling": 307,
+    "everyReferenceAnswerIsTwoPlainNumbers": true,
+    "calculatedIsTheReportedValueWithItsSignFlipped": 117,
+    "conceptNotNamedInTheInstanceSection": 109,
+    "instanceSectionsCutBeforeTheirEnd": 185,
+    "noFactOfTheAskedItemCarriesTheReferenceReportedValue": 128,
+    "ofThoseInstanceSectionCutBeforeItsEnd": 122,
+    "referenceReportedValueIsZero": 15,
+    "referenceReportedValueIsZeroAndTheItemHasNoFact": 3,
+    "codeOnlyReaderThatFlipsTheSign": {
+      "note": "no model: finds the fact for the concept and period in the Instance section and answers that value and its negation",
+      "allCorrect": 45,
+      "reportedValueRight": 184,
+      "reportedValueWrongOrNotFound": 148
+    }
+  }
+}

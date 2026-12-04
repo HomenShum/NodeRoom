@@ -91,6 +91,7 @@ export function parseReply(text: string): Reply {
       return { kind: "final", text: parsed.percent === true ? `ANSWER: ${value * 100}%` : `ANSWER: ${value}` };
     }
     if (typeof parsed.final === "string") return { kind: "final", text: parsed.final };
+    if (parsed.final && typeof parsed.final === "object") return { kind: "final", text: JSON.stringify(parsed.final) }; // a list or an object answer (FinAuditing FinSM, FinMR)
     if (typeof parsed.tool === "string") return { kind: "tool", tool: parsed.tool, args: parsed.args ?? {} };
   } catch { /* not JSON, or an expression that is not arithmetic */ }
   return { kind: "unparseable", text: text.slice(0, 500) };
@@ -156,7 +157,7 @@ export async function invokeCliWithRetry(prompt: string, waitsMs: number[] = [4_
   }
 }
 
-function cliModel(stats: { calls: number; ms: number; parseErrors: number; retries: number }, evidence?: string): AgentModel {
+export function cliModel(stats: { calls: number; ms: number; parseErrors: number; retries: number; promptChars?: number }, evidence?: string): AgentModel {
   let callId = 0;
   return {
     name: `${MODEL}:${EFFORT} via codex exec`,
@@ -169,7 +170,7 @@ function cliModel(stats: { calls: number; ms: number; parseErrors: number; retri
       const context = evidence === undefined ? `TOOLS: ${tools.map((t) => `${t.name} (${t.description})`).join("; ")}` : `EXCERPT: ${evidence}`;
       const prompt = `${system}\n\n${context}\n\n${transcript}\n\nYour next reply (one JSON object only):`;
       const reply = await invokeCliWithRetry(prompt);
-      stats.calls += 1; stats.ms += reply.ms; stats.retries += reply.retries;
+      stats.calls += 1; stats.ms += reply.ms; stats.retries += reply.retries; stats.promptChars = (stats.promptChars ?? 0) + prompt.length;
       const parsed = parseReply(reply.text);
       if (parsed.kind === "final") return { text: parsed.text, toolCalls: [], done: true };
       if (parsed.kind === "tool" && evidence === undefined) return { toolCalls: [{ id: `c${++callId}`, tool: parsed.tool, args: parsed.args }], done: false };
@@ -220,18 +221,20 @@ export type CaseResult = Awaited<ReturnType<typeof runCase>>;
 
 /** Run cases through a fixed-size pool, in order. `onProgress` gets the finished results so far. */
 export const MAX_CONCURRENCY = 16;
-export async function runCases(cases: FinqaCase[], system: string, concurrency: number, onProgress?: (done: CaseResult[]) => void, mode: Mode = "tool-loop"): Promise<CaseResult[]> {
-  const results: CaseResult[] = new Array(cases.length);
+export async function pool<T, R>(items: T[], concurrency: number, work: (item: T) => Promise<R>, onProgress?: (done: R[]) => void): Promise<R[]> {
+  const results: R[] = new Array(items.length);
   let next = 0;
   await Promise.all(Array.from({ length: Math.max(1, Math.min(concurrency, MAX_CONCURRENCY)) }, async () => {
-    while (next < cases.length) {
+    while (next < items.length) {
       const index = next++;
-      results[index] = await runCase(cases[index], system, mode);
+      results[index] = await work(items[index]);
       onProgress?.(results.filter(Boolean));
     }
   }));
   return results;
 }
+export const runCases = (cases: FinqaCase[], system: string, concurrency: number, onProgress?: (done: CaseResult[]) => void, mode: Mode = "tool-loop"): Promise<CaseResult[]> =>
+  pool(cases, concurrency, (item) => runCase(item, system, mode), onProgress);
 
 if (process.argv[1]?.replace(/\\/g, "/").endsWith("evals/public-lanes/finqa/run.ts")) {
   const dataPath = resolve(arg("data")!);

@@ -29,5 +29,6 @@ entries have not been invented or backfilled.
 - [Temporal diligence reference](qa/temporal-diligence-reference.md)
 - [Proof board](qa/proof-board.md)
 - [Public lane: FinQA](qa/public-lane-finqa.md)
+- [Public lane: FinAuditing](qa/public-lane-finauditing.md)
 
 See [TEMPLATE.md](TEMPLATE.md) before adding or editing a lane.
