@@ -487,12 +487,74 @@ describe("Convex create never overwrites an existing element", () => {
 
     const released = await t.mutation(internal.locks.releaseLock, { lockId: lock.lockId, actor: s.hostActor });
     expect(released.ok).toBe(true);
-    expect(released.merged[0]).toMatchObject({ verdict: "needs_review", applied: 1, conflicts: 2, proposalIds: [] });
+    // Nothing went to review, so the verdict must not send the host to the review queue.
+    expect(released.merged[0]).toMatchObject({ verdict: "refused", applied: 1, conflicts: 2, proposalIds: [] });
 
     const after = await snapshot(t, s.artifactId);
     expect(after.element).toEqual({ value: "base", version: 1, updatedBy: s.hostActor.id });
     expect(after.order).toEqual(before.order);
     expect(after.proposals).toBe(0);
+    // The one "applied" op was a value already there: nothing was written, so the artifact did not change.
+    expect(after.artifactVersion).toBe(before.artifactVersion);
+    const merge = (await t.run((ctx) => ctx.db.query("traces").collect())).find((trace) => trace.type === "draft_conflict");
+    expect(merge?.summary).toMatch(/^Smart-merge \(refused\): 1 applied, 2 flagged \(2 already existed\) — /);
+    expect(merge?.detail).toBe("smart_merge · 1 applied, 2 flagged, 2 already existed, not replaced → refused");
+  });
+
+  // Persona: the agent's blocked draft both edits a cell Homen changed meanwhile and creates one that
+  // exists. The edit is a real conflict for Homen to review; the create is refused and files nothing.
+  it("still sends a draft to review when a real conflict sits beside a refused create", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seedRoom(t);
+    const lock = await t.mutation(internal.locks.proposeLock, { roomId: s.roomId, artifactId: s.artifactId, elementIds: [CELL], holder: s.hostActor, sessionId: "host-session", reason: "human review" });
+    if (!lock.ok) throw new Error("expected lock");
+    await t.mutation(internal.drafts.createDraft, {
+      roomId: s.roomId,
+      artifactId: s.artifactId,
+      author: AGENT,
+      blockedByLockId: String(lock.lockId),
+      note: "agent blocked draft",
+      ops: [
+        { opId: "stale-set", artifactId: String(s.artifactId), elementId: CELL, kind: "set", value: "+7.0% agent", baseVersion: 0 },
+        { opId: "create-existing", artifactId: String(s.artifactId), elementId: CELL, kind: "create", value: "+8.0% agent", baseVersion: 0 },
+      ],
+    });
+
+    const released = await t.mutation(internal.locks.releaseLock, { lockId: lock.lockId, actor: s.hostActor });
+    expect(released.merged[0]).toMatchObject({ verdict: "needs_review", applied: 0, conflicts: 2 });
+    expect(released.merged[0].proposalIds).toHaveLength(1);
+    const merge = (await t.run((ctx) => ctx.db.query("traces").collect())).find((trace) => trace.type === "draft_conflict");
+    expect(merge?.summary).toMatch(/^Smart-merge \(needs_review\): 0 applied, 2 flagged \(1 already existed\) — /);
+    // The room activity panel shows only a summary's first 69 characters (compactTraceSummary in
+    // src/ui/panels/Artifact.tsx), so the explanation must end before the draft's note starts.
+    expect(merge!.summary.indexOf(" — ")).toBeLessThanOrEqual(69);
+  });
+
+  // Persona: Dev holds a lock on a cell while the agent's blocked draft "creates" it with the value it
+  // already has. That writes nothing, so it must not change the artifact under Dev's lock either.
+  it("leaves the artifact untouched when a blocked draft re-creates a locked cell with its current value", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seedRoom(t);
+    const dev = await addMember(t, s.roomId);
+    const hostLock = await t.mutation(internal.locks.proposeLock, { roomId: s.roomId, artifactId: s.artifactId, elementIds: ["r_other__note"], holder: s.hostActor, sessionId: "host-session", reason: "editing" });
+    const devLock = await t.mutation(internal.locks.proposeLock, { roomId: s.roomId, artifactId: s.artifactId, elementIds: [CELL], holder: dev.actor, sessionId: "dev-session", reason: "editing" });
+    if (!hostLock.ok || !devLock.ok) throw new Error("expected locks");
+    await t.mutation(internal.drafts.createDraft, {
+      roomId: s.roomId,
+      artifactId: s.artifactId,
+      author: AGENT,
+      blockedByLockId: String(hostLock.lockId),
+      note: "agent blocked draft",
+      ops: [{ opId: "create-same-under-dev-lock", artifactId: String(s.artifactId), elementId: CELL, kind: "create", value: "base", baseVersion: 0 }],
+    });
+    const before = await snapshot(t, s.artifactId);
+
+    const released = await t.mutation(internal.locks.releaseLock, { lockId: hostLock.lockId, actor: s.hostActor });
+    expect(released.merged[0]).toMatchObject({ verdict: "clean", applied: 1, conflicts: 0 });
+
+    const after = await snapshot(t, s.artifactId);
+    expect(after.element).toEqual({ value: "base", version: 1, updatedBy: s.hostActor.id });
+    expect(after.artifactVersion).toBe(before.artifactVersion);
   });
 
   // Persona: the agent's draft is blocked by Homen's lock on another cell. When that lock lifts, Dev
@@ -519,14 +581,15 @@ describe("Convex create never overwrites an existing element", () => {
     });
 
     const released = await t.mutation(internal.locks.releaseLock, { lockId: hostLock, actor: s.hostActor });
-    expect(released.merged[0]).toMatchObject({ applied: 0, conflicts: 1, proposalIds: [] });
+    expect(released.merged[0]).toMatchObject({ verdict: "refused", applied: 0, conflicts: 1, proposalIds: [] });
 
     const after = await snapshot(t, s.artifactId);
     expect(after.element).toEqual({ value: "base", version: 1, updatedBy: s.hostActor.id });
     expect(after.proposals).toBe(0);
     const traces = await t.run((ctx) => ctx.db.query("traces").collect());
     const merge = traces.find((trace) => trace.type === "draft_conflict");
-    expect(merge?.summary).toMatch(/1 not replaced because (it|they) already exist/);
+    expect(merge?.summary).toMatch(/^Smart-merge \(refused\): 0 applied, 1 flagged \(1 already existed\) — /);
+    expect(merge?.detail).toBe("smart_merge · 0 applied, 1 flagged, 1 already existed, not replaced → refused");
   });
 
   // Persona: two agents are blocked by the same lock and each drafts a create for the same new id.

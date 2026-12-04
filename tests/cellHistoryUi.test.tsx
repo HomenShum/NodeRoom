@@ -448,7 +448,7 @@ describe("trace pure helpers — kinds from prefixes, bounded people, honest AND
 // live room refuses those as "duplicate", approving them can never succeed, so the panel must tell her to
 // reject them with the card's own Reject button, not to dismiss the message or re-run the agent.
 describe("TraceStrip — proposals that would replace an existing item", () => {
-  function mountWithDuplicates() {
+  function mountWithDuplicates(approvableIds: string[] = []) {
     const pending = ["r_rev__note", "r_cogs__note"].map((elementId, i) => ({
       id: `p-dup-${i}`,
       roomId: "room1",
@@ -458,7 +458,7 @@ describe("TraceStrip — proposals that would replace an existing item", () => {
       status: "pending",
       createdAt: 0,
     }));
-    const resolveProposal = vi.fn(async (_id: string, approve: boolean) => (approve ? { ok: false, reason: "duplicate" } : { ok: true }));
+    const resolveProposal = vi.fn(async (id: string, approve: boolean) => (approve && !approvableIds.includes(id) ? { ok: false, reason: "duplicate" } : { ok: true }));
     mockStore.current = {
       mode: "memory",
       listTraces: () => [],
@@ -489,6 +489,13 @@ describe("TraceStrip — proposals that would replace an existing item", () => {
     expect(msg.textContent).toContain("already exist");
     expect(msg.textContent).toMatch(/reject them/i);
     expect(msg.textContent).not.toContain("Re-run the agent");
+  });
+
+  it("names a single refused approval in the singular when Accept all approves the rest", async () => {
+    mountWithDuplicates(["p-dup-0"]);
+    fireEvent.click(screen.getByRole("button", { name: /Accept all/ }));
+    const msg = await screen.findByTestId("proposal-resolve-msg");
+    expect(msg.textContent).toContain("Approved 1, 1 would replace an item that already exists — reject it.");
   });
 });
 

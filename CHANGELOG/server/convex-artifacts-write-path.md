@@ -18,9 +18,12 @@ lifts) had the same hole: a draft's create replaced an existing element when its
 `baseVersion` matched. Otherwise, unless its value was already there or the draft
 was private, it became a review proposal that could only replace the element; the
 same happened when another member held a lock on that element. Such a create is
-now flagged on the draft with no proposal filed, checked before the lock, and the
-merge trace says how many items were not replaced because they already exist. A
-create whose value is already there counts as merged.
+now flagged on the draft with no proposal filed, checked before the lock. A draft
+whose only flags are such refusals gets the verdict `refused` instead of
+`needs_review`, so the host is not sent to an empty review queue, and the merge
+trace adds "(N already existed)" within its first 69 characters, the part the room
+activity panel shows. A create whose value is already there counts as merged, and
+a merge that writes nothing no longer bumps the artifact version.
 
 How the refusal reaches people and agents: the host's review messages
 (`proposalReviewFeedbackMessage` in `src/ui/workArtifacts/ProposalReviewCenter.tsx`
@@ -37,7 +40,8 @@ live room's agent actually uses (`src/nodeagent/skills/spreadsheet/cellMutator.t
 **Commit**: this commit. **Author**: Claude Code session for Homen Shum.
 
 **Evidence**: `tests/convexSemanticRebase.test.ts` ("Convex create never overwrites an existing element",
-including "refuses a blocked draft's creates on an existing cell when the lock lifts, and files no proposal"),
+including "refuses a blocked draft's creates on an existing cell when the lock lifts, and files no proposal"
+and "still sends a draft to review when a real conflict sits beside a refused create"),
 `tests/artifactEditBundle.test.ts`, `tests/optimisticCellEdit.test.ts`, `tests/workArtifacts.test.ts`
 ("keeps proposal review feedback honest about conflicts and host gates"), `tests/cellHistoryUi.test.tsx`
 ("TraceStrip — proposals that would replace an existing item"), `tests/managedLockTools.test.ts`
