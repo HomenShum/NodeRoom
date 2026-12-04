@@ -15,9 +15,9 @@ runs that should score badly if the test measures what it says it measures. An a
 sees the filing should not be able to audit it. A rule that only reads the question should not
 either.
 
-On one task the controls scored as well as the agent. On the other, most of the difficulty turned
-out to be an answer format the test never states. Those two findings are the result of this lane.
-The agent's scores are only meaningful next to them.
+On one task a control with no model scored higher than the agent. On the other, one added line
+stating an answer form the test never shows moved the score from 9.9% to 43.4%. Those two findings
+are the result of this lane. The agent's scores are only meaningful next to them.
 
 ![FinAuditing with controls](../../../docs/release/media/finauditing-controls-light.svg)
 
@@ -35,13 +35,15 @@ on a signed-in Codex CLI. No API charge. One run each, so there is no variance e
 | Whole filing | The filing in the prompt, one model call | 424 of 440 | 96.4% | 0.955 |
 | Search | Three tools to look through the filing, never the filing whole | 418 of 440 | 95.0% | 0.938 |
 
-**What this shows: FinRE does not test reading the filing.** The two elements named in the question
-give the answer away by how their names end. If the first ends in `Axis` the answer is
-`CombinationErr`; otherwise, if the second ends in `Abstract` it is `Inappropriateness`; otherwise it
-is `Reversal`. That rule follows from the task's own definitions, it is in `run.ts` as
-`wordingRule`, and it answers all 440 cases. Every model run scored lower than the rule. The two
-runs that had the filing made all of their mistakes between `Reversal` and `Inappropriateness`
-(16 and 22 cases).
+**What this shows: in this release of the data, FinRE does not test reading the filing.** The two
+elements named in the question give the answer away by how their names end. If the first ends in
+`Axis` the answer is `CombinationErr`; otherwise, if the second ends in `Abstract` it is
+`Inappropriateness`; otherwise it is `Reversal`. The task's own definitions suggest that rule (they
+speak of "an axis" and "an abstract category"); that it is right on every one of the 440 cases is
+what we observed. It is in `run.ts` as `wordingRule`. Every model run scored lower than the rule.
+The two runs that had the filing made all of their mistakes between `Reversal` and
+`Inappropriateness` (16 and 22 cases). The 440 cases are 260 distinct prompts and 138 distinct
+pairs of concepts.
 
 With no filing the agent declined to answer 79 times ("cannot determine without the filing"), which
 is the honest reply, and those count as wrong. Of the 361 it did answer, 353 were right.
@@ -57,43 +59,69 @@ the filing before answering.
 
 ### FinSM: list the concepts in a filing that break an audit rule (330 cases)
 
-| Run | What the agent was given | Exact answers | Hit rate (avg) | Recall (avg) | Macro-F1 (avg) |
+| Run | What was given | Exact answers | Hit rate (avg) | Recall (avg) | Macro-F1 (avg) |
 | --- | --- | --- | --- | --- | --- |
+| Fixed list per question (control) | No model, no filing: one list per question, fitted on the reference answers | not counted | 61.1% | 48.2% | 17.1% |
 | No filing (control) | The task text and the question only | 0 of 330 | 0.0% | 0.0% | 0.0% |
-| Whole filing | The benchmark's prompt as written | 25 of 330 | 12.2% | 10.2% | 9.9% |
+| Whole filing | The benchmark's task text | 25 of 330 | 12.2% | 10.2% | 9.9% |
 | Whole filing, format told | The same, plus one line on how to write a pair | 52 of 330 | 67.1% | 58.7% | 43.4% |
 
-"avg" is the mean over the first 1, 5, 10 and 20 entries of the agent's list, as the benchmark
-reports it.
+"avg" is the mean over the first 1, 5, 10 and 20 entries of the list, as the benchmark reports it.
 
-**What this shows: FinSM needs the filing, and most of its difficulty as published is an unstated
-answer format.** The control is clean: with no filing the agent answered nothing, 330 times.
+**What this shows, and what it does not.**
 
-But 283 of the 330 reference answers are pairs written `axis=member` (for example
-`us-gaap:BalanceSheetLocationAxis=us-gaap:OtherCurrentLiabilitiesMember`). The benchmark's prompt
-never shows that form; its one example lists bare concept names. An answer naming the right member
-without the `axis=` prefix is marked wrong. With the benchmark's prompt as written our agent scored
-10.8% macro-F1 and 12.7% hit rate over its first 20 entries, in line with the paper's best at 20
-(10.17% and 12.42%, DeepSeek-V3, Table 5). Nearly all of it came from the 47 cases whose answers
-are bare concepts: 24 of the 25 exact answers.
+*The reference answers use a form the agent is never shown.* 283 of the 330 reference answers are
+pairs written `axis=member` (for example
+`us-gaap:BalanceSheetLocationAxis=us-gaap:OtherCurrentLiabilitiesMember`). That form appears nowhere
+in what the agent is given: not in the task text, not in any filing section, not in the question
+(0 of 330 prompts, `dataset-audit.json`). The question does ask for "axis-member pairs", so the
+unit is stated; how to write one is not, and the task text's one example lists bare concept names.
 
-One added line, `PAIR_FORMAT_HINT` in `run.ts`, tells the agent how to write a pair and nothing about
-any answer. The same 330 cases then score 43.4%. **That row is our setting, not the benchmark's.
-Do not compare it with published scores.** It measures the agent with the format ambiguity removed.
+*One added line moved the score from 9.9% to 43.4%.* The line, `PAIR_FORMAT_HINT` in `run.ts`, tells
+the agent how to write a pair and nothing about any answer. **That row is our setting, not the
+benchmark's. Do not compare it with published scores.**
 
-A second limit, from `dataset-audit.py`: the 330 cases contain only 183 distinct prompts, and 128
+*The line did more than fix the spelling of answers.* On the plain run, comparing only the member
+half of each pair would have given 15.7%, not 43.4%. Of the 201 pair cases the agent got a hit on
+once it was told the form, the plain run had named a right member in only 30 and had returned an
+empty list in 68. So the line changed what the agent went looking for. We have not separated how
+much of the gain is form and how much is the agent understanding the question better.
+
+*Our own reply line is part of the plain run.* The harness adds one line of its own to the
+benchmark's task text, saying how to reply. In FinSM that line repeats the benchmark's bare-concept
+example and allows an empty list. The plain run returned an empty list in 132 of 330 cases. We did
+not measure how much of that our line caused, so "the benchmark's task text" is accurate and "the
+benchmark's prompt, unchanged" would not be.
+
+*This lane does not show that FinSM needs the filing.* With no filing the agent returned an empty
+list all 330 times. That shows it did not guess; it does not show guessing would fail. A fixed
+list per question, built from the reference answers themselves (so an upper bound, not a fair
+method), reaches 17.1% macro-F1 and a 61.1% hit rate with no filing and no model. That is above the
+agent with the benchmark's task text (9.9%) and close to the format-told agent's hit rate (67.1%),
+though well below its macro-F1 (43.4%). The same few concepts recur across filings.
+
+*Many cases cannot all be answered right.* The 330 cases contain only 183 distinct prompts, and 128
 cases sit in groups where the prompt is word-for-word identical but the reference answers differ.
 No method that answers the same prompt the same way can get more than 270 of 330 exactly right.
+
+For reference, the paper's best FinSM scores over the first 20 entries are 12.42% hit rate and
+10.17% macro-F1 (DeepSeek-V3, Table 5 of version 3, read on 2026-12-02). Our plain run scored 12.7%
+and 10.8% there. As with FinRE this is not like-for-like: a newer model, our reply line, and our
+port of the scorer.
 
 ## What was not done
 
 - **FinMR, the third task, was not run.** Its official score needs a paid model as judge.
 - **FinSM was not run in search mode.** Only the whole-filing setting was measured.
-- **One run per row.** No repeats, so no measure of run-to-run variation.
+- **One run per row, and answers do vary.** Because many cases share an identical prompt, one run
+  already contains repeats. In the plain FinSM run, 35 of the 79 prompts used by more than one case
+  got different lists for different cases; in the no-filing FinRE run, 24 of 58. With the filing,
+  FinRE varied on 2 of 58. A second run would not give exactly these numbers.
 - **Not the official scorer.** `score.mjs` ports the metric definitions from the benchmark's
   evaluator notebooks (`StartKit/evaluateFinRE.ipynb`, `StartKit/evaluateFinSM.ipynb` at commit
-  `cee2b4e5`). The FinRE numbers were checked against scikit-learn and the FinSM numbers against the
-  upstream formulas re-typed in Python; both agreed to within floating-point error on every receipt.
+  `cee2b4e5`). `receipt-checks.py` recomputes the FinRE numbers with scikit-learn and the FinSM
+  numbers with the upstream formulas re-typed in Python; both agree to within floating-point error
+  on every receipt (`receipt-checks.json`).
 - **The dataset cuts every filing section at about 32,768 characters**, so some evidence is missing
   for any method.
 - **The findings about the benchmark come from one model and one release of the data.** They have
@@ -112,6 +140,7 @@ The dataset is not committed. Download `TheFinAI/FinRE` and `TheFinAI/FinSM` fro
 python -I evals/public-lanes/finauditing/export.py <FinRE parquet> finre.jsonl
 python -I evals/public-lanes/finauditing/export.py <FinSM parquet> finsm.jsonl
 python -I evals/public-lanes/finauditing/dataset-audit.py finre.jsonl finsm.jsonl dataset-audit.json
+python -I evals/public-lanes/finauditing/receipt-checks.py docs/eval/public-lanes/finauditing finre.jsonl finsm.jsonl receipt-checks.json
 
 npx --no-install tsx evals/public-lanes/finauditing/run.ts --task finre --mode rule   --data finre.jsonl --out finre-rule.json   --limit 440
 npx --no-install tsx evals/public-lanes/finauditing/run.ts --task finre --mode blind  --data finre.jsonl --out finre-blind.json  --limit 440 --launcher <codex wrapper>
@@ -130,4 +159,4 @@ before the wording rule was run; each carries one `annotations` entry added afte
 and nothing else in them was changed. Those three were also produced by an earlier revision of
 `run.ts`, before it was restructured to cover FinSM. The committed code was re-run on the first 40
 FinRE cases in `full` and in `search` mode and gave the same answer as the recorded run on 40 of 40
-in each.
+in each (recorded in `receipt-checks.json`; the two re-run files themselves are not committed).

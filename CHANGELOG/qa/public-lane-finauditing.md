@@ -1,5 +1,28 @@
 # Public lane: FinAuditing (evals/public-lanes/finauditing)
 
+## 2026-12-02 — Narrow two FinSM conclusions after an independent check
+
+An independent pass recomputed every number from the receipts and confirmed
+them, and found two conclusions stronger than the evidence. Both are rewritten.
+
+"FinSM needs the filing" is withdrawn. The no-filing run scored 0 because the
+agent returned an empty list every time, which shows it did not guess, not that
+guessing fails. A fixed list per question fitted on the reference answers
+scores 17.1% macro-F1 with no filing and no model; that row is now in the
+audit, the README and the image.
+
+"Most of FinSM's difficulty is the answer format" is narrowed. Comparing only
+the member half of each pair on the plain run gives 15.7%, not 43.4%, so the
+added line changed what the agent looked for, not only how it wrote it. The
+write-up now also says the harness's own reply line is part of the plain run.
+
+Added `receipt-checks.py` and its output, so the scorer agreement, the 40-case
+re-run and the variation between identical prompts each have a file behind them.
+
+**Commit**: this commit. **Author**: Claude Code session for Homen Shum.
+
+**Evidence**: `docs/eval/public-lanes/finauditing/receipt-checks.json`, `dataset-audit.json`, `tests/proofBoard.test.ts`
+
 ## 2026-12-02 — Run the agent on FinAuditing for the first time, with controls
 
 The certified release's FinAuditing row scored a baseline with no agent run.
