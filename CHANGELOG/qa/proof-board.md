@@ -1,5 +1,18 @@
 # Proof board (scripts/proof-board.mjs)
 
+## 2026-12-02 — Add a FinAuditing image that draws controls beside agent runs
+
+Add a third exploration image, drawn from the receipts and the dataset audit in
+`docs/eval/public-lanes/finauditing/`. Each task is a panel; control rows (no
+filing, or no model at all) are grey and agent rows are in colour, so a reader
+sees at a glance when a control scores as high as the agent. The sentence under
+each panel is built from the receipts, and the FinRE sentence only says the
+rule wins if it does. No motion. The existing images are unchanged.
+
+**Commit**: this commit. **Author**: Claude Code session for Homen Shum.
+
+**Evidence**: `tests/proofBoard.test.ts`, `node scripts/proof-board.mjs --check`
+
 ## 2026-11-29 — Mark the lanes that scored a baseline, not an agent run
 
 The board showed FinAuditing, MBABench and Finch as plain "official scorer"

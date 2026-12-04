@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error plain .mjs script with no type declarations
-import { boardOutputs, boardRows, galleryMisses, readOutputPolicies, readPublicLanes, renderCaseGallery, renderProofBoard, renderPublicLanes, wilson } from "../scripts/proof-board.mjs";
+import { boardOutputs, boardRows, finauditingPanels, galleryMisses, readFinauditing, readOutputPolicies, readPublicLanes, renderCaseGallery, renderFinauditingControls, renderProofBoard, renderPublicLanes, wilson } from "../scripts/proof-board.mjs";
 
 // Persona: a hiring manager or a benchmark author reads the README board and decides whether to
 // believe it. The board must show exactly what the release receipt says, and must never draw a
@@ -134,5 +134,44 @@ describe("README proof board", () => {
     expect(high).toBeCloseTo(0.931, 2);
     expect(wilson(0, 10)[0]).toBe(0);
     expect(wilson(10, 10)[1]).toBe(1);
+  });
+
+  // Persona: a benchmark author, or a hiring manager who knows evals, reads the FinAuditing picture
+  // and asks whether a high score there means anything. The picture must put the controls first and
+  // must not say more than the receipts do.
+  it("draws FinAuditing controls beside the agent runs, from the receipts", () => {
+    const data = readFinauditing();
+    const [finre, finsm] = finauditingPanels(data) as Array<{ rows: Array<{ label: string; control: boolean; value: number; detail: string }>; reading: string[] }>;
+    expect(finre.rows.map((row) => [row.control, row.detail])).toEqual([[true, "440 of 440"], [true, "353 of 440"], [false, "424 of 440"], [false, "418 of 440"]]);
+    expect(finre.rows[2].value).toBe(data.finre.full.summary.accuracy);
+    expect(finsm.rows.map((row) => row.control)).toEqual([true, false, false]);
+    expect(finsm.rows.map((row) => row.value)).toEqual([0, data.finsm.full.summary.macroF1AtAvg, data.finsm.told.summary.macroF1AtAvg]);
+    expect(finsm.reading.join(" ")).toContain("283 of 330");
+    expect(finsm.reading.join(" ")).toContain("128 cases");
+
+    const svg = renderFinauditingControls(data, "dark") as string;
+    for (const shown of ["100.0%", "80.2%", "96.4%", "95.0%", "9.9%", "43.4%", "UNOFFICIAL", "FinMR, was not run", "· control"]) expect(svg, shown).toContain(shown);
+    expect(svg).not.toMatch(/<animate|@keyframes|transition/); // a trust surface carries no motion
+    expect(boardOutputs(release).map(([path]: string[]) => path)).toContain("docs/release/media/finauditing-controls-dark.svg");
+  });
+
+  it("says the wording rule wins on FinRE only while the receipts say so", () => {
+    const data = readFinauditing();
+    expect(finauditingPanels(data)[0].reading[0]).toMatch(/^The filing is not needed here/);
+    // If a later model run beat the rule, the sentence must stop claiming the filing is not needed.
+    const better = { ...data, finre: { ...data.finre, rule: { ...data.finre.rule, summary: { ...data.finre.rule.summary, correct: 400, accuracy: 400 / 440 } } } };
+    expect(finauditingPanels(better)[0].reading[0]).not.toMatch(/not needed/);
+  });
+
+  it("keeps the format-told FinSM run labelled as ours in its own receipt and in the README", () => {
+    const data = readFinauditing();
+    expect(data.finsm.told.formatHint).toBe(true);
+    expect(data.finsm.full.formatHint).toBeUndefined(); // written before the option existed: that run could not have had the line
+    expect(data.finsm.told.caveats.join(" ")).toMatch(/not the benchmark's/);
+    for (const name of ["blind", "full", "search"]) expect(data.finre[name].annotations[0].text, name).toMatch(/answers all 440 FinRE cases correctly/);
+    const readme = readFileSync("README.md", "utf8");
+    for (const said of ["answers all 440 cases", "424 with the whole filing", "418 searching it with tools", "353 with no filing", "0 of 330 without it", "283 of its 330", "9.9% macro-F1", "43.4%", "our setting, not the benchmark's", "FinMR, was not run"]) expect(readme, said).toContain(said);
+    expect(data.audit.finsm).toMatchObject({ cases: 330, distinctPrompts: 183, casesInThoseGroups: 128, exactAnswerCeiling: 270, goldWrittenAsAxisEqualsMember: 283, goldWrittenAsBareConcepts: 47, promptMentionsEqualsForm: 0 });
+    expect(data.audit.finre).toMatchObject({ cases: 440, distinctPrompts: 260, everyNameEndingPairHasOneLabel: true });
   });
 });
