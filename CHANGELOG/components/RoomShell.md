@@ -8,9 +8,10 @@ expression and no test covered it. The button builds the id inside its `try` aga
 failure still shows in the wall's error line instead of disappearing.
 
 Corrected wording from the entry below: "the engine refuses a create against an id that
-exists" holds for a capture, which is a version-0 create, in both engines. The live Convex
-engine accepts a create sent at an existing element's current version and overwrites it.
-That is older than this change and is recorded separately.
+exists" holds for a capture, which is a version-0 create, in both engines. When this was
+written, the live Convex engine accepted a create sent at an existing element's current
+version and overwrote it. That is older than this change; pull request #276 refuses such a
+create as `duplicate` (see `server/convex-artifacts-write-path.md` once it lands).
 
 **Commit**: this commit. **Author**: Claude Code session for Homen Shum.
 
