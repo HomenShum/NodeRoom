@@ -1,5 +1,20 @@
 # RoomShell
 
+## 2026-12-04 — Stop wall captures made in the same millisecond from sharing an id
+
+A wall capture's id ended in 4 random base-36 characters. Captures made in the
+same millisecond could draw the same id, and the engine refuses a create against
+an id that exists, so the second thought never landed. The id now ends in 12 hex
+characters of a UUID, in the palette action and in the wall's own Capture button.
+With the clock held still, 20,000 captures lost 112 to 136 notes before (three
+runs) and none after.
+
+**Commit**: this commit. **Author**: Claude Code session for Homen Shum.
+
+**Evidence**: `tests/captureThought.test.ts` ("keeps ids apart when thousands of captures share one millisecond")
+
+**Touches**: `qa/benchmark-timeout-budgets.md`
+
 ## 2026-11-29 — Move the binder toggle to the left edge and offer a third suggestion chip
 
 In the chat-first layout the binder toggle now sits at the left edge of the top

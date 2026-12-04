@@ -40,7 +40,9 @@ const WALL_CAPTURE_COLORS = ["#E8C9B8", "#F2DE9B", "#BFD8D5", "#CFC7E8", "#D7E7B
  * asked before the first keystroke), preset position, color cycled by wall size.
  */
 export function buildWallCapture(wall: { order: string[] }): { elementId: string; value: { text: string; x: number; y: number; color: string } } {
-  const elementId = `s_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+  // 12 hex characters of a UUID: captures made in the same millisecond must not share an id,
+  // because the engine refuses a create against an id that exists and the thought is lost.
+  const elementId = `s_${Date.now().toString(36)}_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
   return {
     elementId,
     value: { text: "", x: 0, y: 0, color: WALL_CAPTURE_COLORS[wall.order.length % WALL_CAPTURE_COLORS.length] },

@@ -27,5 +27,9 @@ describe("Docker sandbox probe", () => {
         mountedEvaluatorWorkspace: false,
       });
     }
-  });
+    // The probe runs up to three docker commands and allows each 30,000 ms (dockerSandboxProbe.ts).
+    // This test had Vitest's default 5,000 ms and timed out on CI on 2026-12-04, on a runner where
+    // Docker is installed and the container step really runs. The limit now covers the probe's own
+    // budget; nothing about what is asserted changed.
+  }, 95_000);
 });

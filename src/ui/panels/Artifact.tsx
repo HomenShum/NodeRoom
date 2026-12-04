@@ -3940,7 +3940,7 @@ function Wall({ roomId, me, art, onOpenArtifact }: { roomId: string; me: Actor; 
   const addSticky = async () => {
     const colors = ["#E8C9B8", "#F2DE9B", "#BFD8D5", "#CFC7E8", "#D7E7B5"];
     const i = art.order.length;
-    const id = `s_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+    const id = `s_${Date.now().toString(36)}_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`; // same id scheme as buildWallCapture in RoomShell.tsx
     try {
       const res = await createElement(store, roomId, me, art.id, id, {
         text: "New note",
