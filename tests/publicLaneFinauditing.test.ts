@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 // @ts-expect-error plain .mjs module without type declarations
-import { normalizeLabel, parseTagList, scoreFinRE, scoreFinSM } from "../evals/public-lanes/finauditing/score.mjs";
+import { judgeFinMR, normalizeLabel, numericMeaning, parseAnswerObject, parseTagList, scoreFinMR, scoreFinRE, scoreFinSM } from "../evals/public-lanes/finauditing/score.mjs";
 import { BARE_REPLY, PAIR_FORMAT_HINT, filingTools, parseCase, systemFor, wordingRule } from "../evals/public-lanes/finauditing/run";
 
 // Persona: someone reading the FinRE number on the README and asking two things. Would this scorer
@@ -58,6 +58,66 @@ describe("FinRE metric", () => {
   it("does not divide by zero on an empty run or a label nobody predicted", () => {
     expect(scoreFinRE([])).toMatchObject({ n: 0, accuracy: 0, macroF1: 0 });
     expect(scoreFinRE(rows([["Reversal", "CombinationErr"]])).macroF1).toBe(0);
+  });
+});
+
+// Persona: a reader who knows the benchmark scores FinMR with a judge model and sees that this lane
+// did not call one. Their question: do these rules in code let through anything the written rules
+// would not, or throw out an answer for how it is typed?
+describe("FinMR, the judge prompt's rules applied in code", () => {
+  const gold = { extracted_value: "-1,284", calculated_value: "1,284" };
+
+  it("gives the judge prompt's own four examples the letters the prompt gives them", () => {
+    expect(judgeFinMR({ extracted_value: "-1,286", calculated_value: "1,286" }, { extracted_value: "-1286", calculated_value: "0" })).toBe("C");
+    expect(judgeFinMR({ extracted_value: "5,000", calculated_value: "5,000" }, { extracted_value: "5000", calculated_value: "5000" })).toBe("A");
+    expect(judgeFinMR({ extracted_value: "123", calculated_value: "456" }, { extracted_value: "124", calculated_value: "456" })).toBe("E");
+    expect(judgeFinMR({ extracted_value: "100", calculated_value: "200" }, { wrong_key: "100", calculate_value: "200" })).toBe("S");
+  });
+
+  it("compares what a number means, not how it is typed", () => {
+    for (const same of ["-1284", "-1,284", " -1284 ", "-1284.0", "-1284.00"]) expect(numericMeaning(same), same).toBe(-1284);
+    expect(judgeFinMR(gold, { extracted_value: -1284, calculated_value: 1284 })).toBe("A"); // numbers, not strings
+    expect(judgeFinMR(gold, '```json\n{"extracted_value": "-1284", "calculated_value": "1284.0"}\n```')).toBe("A");
+    expect(judgeFinMR(gold, 'Here it is: {"extracted_value":"-1284","calculated_value":"1284"}')).toBe("A");
+  });
+
+  it("checks in the prompt's order: structure, then the reported value, then the calculated one", () => {
+    expect(judgeFinMR(gold, { extracted_value: "1284", calculated_value: "1284" })).toBe("E"); // the sign is part of the number
+    expect(judgeFinMR(gold, { extracted_value: "-1284", calculated_value: "-1284" })).toBe("C");
+    expect(judgeFinMR(gold, { extracted_value: "0", calculated_value: "1284" })).toBe("E"); // a right calculation does not rescue a wrong reading
+    expect(judgeFinMR(gold, { extracted_value: "-1284", calculated_value: "1284", note: "flipped" })).toBe("S"); // exactly two keys
+    for (const none of [null, undefined, "", "I cannot determine this.", "[1, 2]", ["-1284", "1284"], {}]) expect(judgeFinMR(gold, none)).toBe("S");
+  });
+
+  it("never reads a number into text that is not one", () => {
+    for (const text of ["", "n/a", "$1,284", "(1,284)", "1284 USD", "1e3", "--5", null, undefined]) expect(Number.isNaN(numericMeaning(text)), String(text)).toBe(true);
+    expect(judgeFinMR(gold, { extracted_value: "$-1,284", calculated_value: "1284" })).toBe("E");
+    expect(judgeFinMR(gold, { extracted_value: "-1284", calculated_value: "unknown" })).toBe("C");
+    expect(parseAnswerObject("[1]")).toBeNull();
+  });
+
+  it("counts every row, so the four rates add up to one", () => {
+    const rows = [
+      { gold, prediction: { extracted_value: "-1284", calculated_value: "1284" } },
+      { gold, prediction: { extracted_value: "-1284", calculated_value: "0" } },
+      { gold, prediction: { extracted_value: "0", calculated_value: "0" } },
+      { gold, prediction: "no answer" },
+    ];
+    const score = scoreFinMR(rows);
+    expect(score).toMatchObject({ n: 4, correct: 1, structuralErrors: 1, extractionErrors: 1, calculationErrors: 1, reportedValueRight: 2, answeredZeroForBoth: 1 });
+    expect(score.accuracy + score.structuralErrorRate + score.extractionErrorRate + score.calculationErrorRate).toBe(1);
+    expect(scoreFinMR([])).toMatchObject({ n: 0, correct: 0, accuracy: 0 });
+  });
+
+  it("splits a FinMR prompt at its first numbered question and keeps both questions", () => {
+    const prompt = "You are an auditor.\nAnswer strictly in JSON.\n\n##Instance document\n<a:B contextRef=\"c\">-5</a:B>\n##US GAAP Taxonomy\nNone\n\nQuestion1: What's the reported value of a:B?\nQuestion2: What's the actual value of a:B?\nAnswer:\n\n";
+    const split = parseCase(prompt);
+    expect(split.question).toBe("Question1: What's the reported value of a:B?\nQuestion2: What's the actual value of a:B?");
+    expect(split.filing).not.toContain("Question1");
+    expect(split.sections.map((section) => section.name)).toEqual(["Instance document", "US GAAP Taxonomy"]);
+    // The FinMR reply line adds only the wrapper: the task text already says what the object holds.
+    expect(systemFor("full", split.task, "finmr")).toContain('{"final":<the JSON object the task above asks for>}');
+    expect(systemFor("blind", split.task, "finmr")).not.toMatch(/extracted_value|if you find none/);
   });
 });
 

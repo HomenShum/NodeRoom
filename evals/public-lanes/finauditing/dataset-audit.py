@@ -1,11 +1,13 @@
 """Checks on the FinAuditing test files themselves. No model, no network, nothing about the agent.
 
-    python -I evals/public-lanes/finauditing/dataset-audit.py <finre.jsonl> <finsm.jsonl> <out.json>
+    python -I evals/public-lanes/finauditing/dataset-audit.py <finre.jsonl> <finsm.jsonl> <out.json> [<finmr.jsonl>]
 
-Three questions a reader should ask before trusting any score on these sets:
+Questions a reader should ask before trusting any score on these sets:
 1. FinRE: can the answer be read off the question without opening the filing?
 2. FinSM: does anything the agent is shown say how an answer must be written to be marked right?
-3. Both: do any cases share one identical prompt, and if so do they share one answer?
+3. All: do any cases share one identical prompt, and if so do they share one answer?
+4. FinMR: is the value the reference answer says was reported anywhere in what the agent is shown,
+   and how far does code with no model get by finding the fact and flipping its sign?
 It also scores one answer-fitted list per FinSM question, to show what no filing at all can reach.
 """
 import collections
@@ -29,7 +31,7 @@ def question(row):
 def prompts(rows):
     groups = collections.defaultdict(list)
     for row in rows:
-        groups[hashlib.sha256(row["query"].encode("utf-8")).hexdigest()].append(row["answer"])
+        groups[hashlib.sha256(row["query"].encode("utf-8")).hexdigest()].append(row["answer"] if isinstance(row["answer"], str) else json.dumps(row["answer"], sort_keys=True))
     shared = [answers for answers in groups.values() if len(answers) > 1]
     split = [answers for answers in shared if len(set(answers)) > 1]
     return {
@@ -108,6 +110,61 @@ audit = {
                                                     **finsm_scores(gold_lists, [fixed[question(row)] for row in finsm])},
     },
 }
+
+
+def finmr_audit(rows):
+    """FinMR: every reference answer is two numbers, a reported value and a calculated one."""
+    number = lambda text: float(str(text).replace(",", ""))
+    asked = re.compile(r"Question1: What's the reported value of (\S+) in the Instance document for the period (.+?)\?\nQuestion2:")
+    context = re.compile(r'<(?:xbrli:)?context id="([^"]+)">(.*?)</(?:xbrli:)?context>', re.S)
+    entity = re.compile(r"<(?:xbrli:)?entity>.*?</(?:xbrli:)?entity>", re.S)
+    day = re.compile(r"\d{4}-\d{2}-\d{2}")
+    counts = collections.Counter()
+    letters = collections.Counter()
+    for row in rows:
+        query, gold = row["query"], row["answer"]
+        reported, calculated = number(gold["extracted_value"]), number(gold["calculated_value"])
+        concept, period = asked.search(query).groups()
+        start = query.find("\n##Instance document\n")
+        instance = query[start:query.find("\n##", start + 5)]
+        counts["calculatedIsTheReportedValueWithItsSignFlipped"] += reported != 0 and calculated == -reported
+        counts["referenceReportedValueIsZero"] += reported == 0
+        # Cut means the section stops before the document's closing tag. (A length test alone would
+        # also count a few complete documents that happen to be about that long.)
+        cut = not re.search(r"</(?:xbrli:)?xbrl>\s*$", instance)
+        counts["instanceSectionsCutBeforeTheirEnd"] += cut
+        counts["conceptNotNamedInTheInstanceSection"] += concept.split(":")[-1] not in instance
+        # Can the reported value be read? Yes if some fact of the asked item, anywhere in the prompt and
+        # for any period, carries it. (Looking for its digits anywhere in 100,000 characters is too
+        # loose: it also finds them inside longer numbers, dates and addresses.) A reference of zero
+        # with no fact for the item at all is answerable too: the task says to answer 0 if not found.
+        carried = [value.strip() for value in re.findall("<" + re.escape(concept) + r"(?:\s[^>]*)?>([^<]*)</", query)]
+        carried = {float(value) for value in carried if re.fullmatch(r"-?\d+(\.\d+)?", value)}
+        unreadable = reported not in carried and not (reported == 0 and not carried)
+        counts["referenceReportedValueIsZeroAndTheItemHasNoFact"] += reported == 0 and not carried
+        counts["noFactOfTheAskedItemCarriesTheReferenceReportedValue"] += unreadable
+        counts["ofThoseInstanceSectionCutBeforeItsEnd"] += unreadable and cut
+        # A reader with no model: the first fact for the concept whose context has exactly the asked
+        # dates (one with no dimension, if there is one), and that value with its sign flipped.
+        contexts = {cid: (day.findall(entity.sub("", body)), "explicitMember" in body) for cid, body in context.findall(instance)}
+        facts = re.findall("<" + re.escape(concept) + r'\s[^>]*contextRef="([^"]+)"[^>]*>([^<]*)</', instance)
+        match = [(cid, value.strip()) for cid, value in facts if contexts.get(cid, ([], False))[0] == day.findall(period)]
+        pick = ([value for cid, value in match if not contexts[cid][1]] or [value for _, value in match] or [None])[0]
+        read = float(pick) if pick is not None and re.fullmatch(r"-?\d+(\.\d+)?", pick) else 0.0
+        letters["E" if read != reported else "A" if -read == calculated else "C"] += 1
+    return {
+        **prompts(rows),
+        "everyReferenceAnswerIsTwoPlainNumbers": all(re.fullmatch(r"-?[\d,]+(\.\d+)?", str(row["answer"][key])) for row in rows for key in ("extracted_value", "calculated_value")) and all(len(row["answer"]) == 2 for row in rows),
+        **{key: int(value) for key, value in sorted(counts.items())},
+        "codeOnlyReaderThatFlipsTheSign": {"note": "no model: finds the fact for the concept and period in the Instance section and answers that value and its negation",
+                                           "allCorrect": letters["A"], "reportedValueRight": letters["A"] + letters["C"], "reportedValueWrongOrNotFound": letters["E"]},
+    }
+
+
+if len(sys.argv) > 4:
+    audit["dataset"]["files"].append("TheFinAI/FinMR data/test-00000-of-00001.parquet")
+    audit["finmr"] = finmr_audit(load(sys.argv[4]))
+
 with open(sys.argv[3], "w", encoding="utf-8", newline="\n") as out:
     out.write(json.dumps(audit, indent=2) + "\n")
-print(json.dumps({k: {kk: vv for kk, vv in v.items() if not isinstance(vv, list)} for k, v in audit.items() if k in ("finre", "finsm")}, indent=1))
+print(json.dumps({k: {kk: vv for kk, vv in v.items() if not isinstance(vv, list)} for k, v in audit.items() if k in ("finre", "finsm", "finmr")}, indent=1))

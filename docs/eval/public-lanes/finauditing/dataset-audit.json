@@ -1,13 +1,14 @@
 {
   "schema": "noderoom.dataset-audit.v1",
-  "generatedOn": "2026-12-02",
+  "generatedOn": "2026-12-04",
   "dataset": {
     "name": "FinAuditing",
     "paper": "https://arxiv.org/abs/2510.08886",
     "license": "CC-BY-4.0",
     "files": [
       "TheFinAI/FinRE data/test-00000-of-00001.parquet",
-      "TheFinAI/FinSM data/test-00000-of-00001.parquet"
+      "TheFinAI/FinSM data/test-00000-of-00001.parquet",
+      "TheFinAI/FinMR data/test-00000-of-00001.parquet"
     ]
   },
   "finre": {
@@ -72,6 +73,28 @@
       "hitRateAtAvg": 0.6106060606060606,
       "recallAtAvg": 0.48152087824889217,
       "macroF1AtAvg": 0.1707895371182026
+    }
+  },
+  "finmr": {
+    "cases": 332,
+    "distinctPrompts": 295,
+    "casesSharingAPrompt": 58,
+    "sharedPromptsWithDifferentGold": 18,
+    "casesInThoseGroups": 50,
+    "exactAnswerCeiling": 307,
+    "everyReferenceAnswerIsTwoPlainNumbers": true,
+    "calculatedIsTheReportedValueWithItsSignFlipped": 117,
+    "conceptNotNamedInTheInstanceSection": 109,
+    "instanceSectionsCutBeforeTheirEnd": 185,
+    "noFactOfTheAskedItemCarriesTheReferenceReportedValue": 128,
+    "ofThoseInstanceSectionCutBeforeItsEnd": 122,
+    "referenceReportedValueIsZero": 15,
+    "referenceReportedValueIsZeroAndTheItemHasNoFact": 3,
+    "codeOnlyReaderThatFlipsTheSign": {
+      "note": "no model: finds the fact for the concept and period in the Instance section and answers that value and its negation",
+      "allCorrect": 45,
+      "reportedValueRight": 184,
+      "reportedValueWrongOrNotFound": 148
     }
   }
 }

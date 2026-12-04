@@ -1,5 +1,48 @@
 # Public lane: FinAuditing (evals/public-lanes/finauditing)
 
+## 2026-12-04 — Run FinMR, the third task, with controls and the judge's rules applied in code
+
+FinMR asks for two numbers per case: the value a filing reports for one line
+item, and the value it should be under the filing's calculation rules. The
+benchmark scores it with a judge model. No judge was called here: `judgeFinMR`
+in `score.mjs` applies the judge prompt's three written rules in code, so these
+are not the benchmark's scores. Same model and effort as the other rows.
+
+| Run | Both values right |
+| --- | --- |
+| Code with no model: find the fact, answer it and its negation | 45 of 332 (13.6%) |
+| Agent with no filing | 0 of 332; it answered zero for both values every time |
+| Agent, whole filing in the prompt | 103 of 332 (31.0%) |
+
+In 128 of the 332 cases no fact of the item asked about carries the reference
+reported value anywhere in the prompt, and in 122 of those the section holding
+the reported facts was cut off by the dataset before its end. The agent
+answered zero in all 128, as the task text tells it to, and all 128 were marked
+wrong. On the 204 cases where the value can be read, the agent got 103.
+
+An independent pass recomputed the numbers from the receipts before this was
+committed, and three things changed because of it. The first draft tested for
+the value's digits anywhere in the prompt (113 cases); that also matched digits
+inside longer numbers and dates, so the test is now "a fact of the item carries
+the value" (128). Cut sections were counted by length (189) and are now counted
+by a missing closing tag (185). And the FinSM reply-line paragraph no longer
+says our "[] if you find none" clause caused the fall in empty lists: the bare
+line removes three things at once, and inside one run the same prompt got an
+empty list and a list in 10 and 19 of 79 repeated prompts.
+
+Changed: `run.ts` takes `--task finmr`; `score.mjs` gains `judgeFinMR` and
+`scoreFinMR`; `dataset-audit.py` and `receipt-checks.py` take the FinMR export
+as an optional last argument; the FinQA runner's `parseReply` accepts an object
+as a final answer. 332 model calls and 35.2 million prompt characters for the
+whole-filing run, 332 calls and 0.9 million for the no-filing run, on a
+signed-in subscription CLI with no API charge.
+
+Not done: the benchmark's judge model, search mode, a second run.
+
+**Commit**: this commit. **Author**: Claude Code session for Homen Shum.
+
+**Evidence**: `docs/eval/public-lanes/finauditing/finmr-blind.json`, `finmr-full.json`, `dataset-audit.json` (`finmr`), `receipt-checks.json` (`finmrWholeFilingRun`, `finsmReplyLineCheck`), `tests/publicLaneFinauditing.test.ts`, `tests/proofBoard.test.ts`, `evals/public-lanes/finauditing/README.md`
+
 ## 2026-12-04 — Measure what the harness's own reply line did to the plain FinSM run
 
 The write-up said the harness adds a reply line of its own to the plain FinSM

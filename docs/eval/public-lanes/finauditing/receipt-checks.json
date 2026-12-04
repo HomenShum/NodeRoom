@@ -32,6 +32,14 @@
     "finsm-full-format-told": {
       "against": "the evaluator's formulas, re-typed",
       "largestDifference": 0.0
+    },
+    "finmr-blind": {
+      "against": "the judge prompt's rules, re-typed",
+      "largestDifference": 0.0
+    },
+    "finmr-full": {
+      "against": "the judge prompt's rules, re-typed",
+      "largestDifference": 0.0
     }
   },
   "repeatsInsideOneRun": {
@@ -62,6 +70,14 @@
     "finsm-full-format-told": {
       "promptsUsedByMoreThanOneCase": 79,
       "ofThoseAnsweredMoreThanOneWay": 13
+    },
+    "finmr-blind": {
+      "promptsUsedByMoreThanOneCase": 21,
+      "ofThoseAnsweredMoreThanOneWay": 0
+    },
+    "finmr-full": {
+      "promptsUsedByMoreThanOneCase": 21,
+      "ofThoseAnsweredMoreThanOneWay": 1
     }
   },
   "finsmPlainRunOnPairCases": {
@@ -74,6 +90,12 @@
     "ofThoseWhereThePlainRunWasEmpty": 68
   },
   "finsmReplyLineCheck": {
+    "emptyWithTheOrdinaryLineAndNotWithTheBareOne": 46,
+    "emptyWithTheBareLineAndNotWithTheOrdinaryOne": 11,
+    "repeatedPromptsGivenBothAnEmptyListAndAListInOneRun": {
+      "ordinaryReplyLine": 10,
+      "bareReplyLine": 19
+    },
     "emptyLists": {
       "ordinaryReplyLine": 132,
       "bareReplyLine": 97,
@@ -109,5 +131,41 @@
       "sameAnswerAsTheRecordedRun": 40,
       "startedAt": "2026-12-02T13:02:24.048Z"
     }
+  },
+  "finmrWholeFilingRun": {
+    "noFactOfTheAskedItemCarriesTheReferenceReportedValue": {
+      "cases": 128,
+      "allCorrect": 0,
+      "calculatedValueWrong": 0,
+      "reportedValueWrong": 128,
+      "notAnAnswerObject": 0,
+      "agentAnsweredZeroForTheReportedValue": 128
+    },
+    "theReferenceReportedValueCanBeRead": {
+      "cases": 204,
+      "allCorrect": 103,
+      "calculatedValueWrong": 81,
+      "reportedValueWrong": 20,
+      "notAnAnswerObject": 0
+    },
+    "signFlippedCasesWhereItCannotBeRead": 52,
+    "allCorrectIfTheTwoValuesHadToMatchAsText": 14,
+    "referenceValuesWrittenWithCommas": 528,
+    "calculatedIsTheReportedValueWithItsSignFlipped": {
+      "cases": 117,
+      "allCorrect": 11,
+      "calculatedValueWrong": 34,
+      "reportedValueWrong": 72,
+      "notAnAnswerObject": 0
+    },
+    "otherCases": {
+      "cases": 215,
+      "allCorrect": 92,
+      "calculatedValueWrong": 47,
+      "reportedValueWrong": 76,
+      "notAnAnswerObject": 0
+    },
+    "calculatedValueWrongAndTheAgentAnsweredZeroForIt": 46,
+    "answersWithAValueThatIsNotAPlainNumber": 0
   }
 }

@@ -1,6 +1,6 @@
 # FinAuditing, run with controls
 
-**Unofficial exploration lane. Run on 2026-12-02; one FinSM row re-run on 2026-12-04. Not part of the certified proof release.**
+**Unofficial exploration lane. Run on 2026-12-02; one FinSM row re-run and the FinMR task added on 2026-12-04. Not part of the certified proof release.**
 
 ## What this is, in plain words
 
@@ -10,14 +10,15 @@ this rule?". FinAuditing ([paper](https://arxiv.org/abs/2510.08886), CC-BY-4.0) 
 built from real US company filings (in the XBRL format regulators use) with known errors in them.
 Each case hands over about 100,000 characters of one filing and asks one question.
 
-We ran our agent on two of its three tasks. Before believing any score, we also ran **controls**:
+We ran our agent on all three of its tasks. Before believing any score, we also ran **controls**:
 runs that should score badly if the test measures what it says it measures. An agent that never
 sees the filing should not be able to audit it. A rule that only reads the question should not
 either.
 
-On one task a control with no model scored higher than the agent. On the other, one added line
-stating an answer form the test never shows moved the score from 9.9% to 43.4%. Those two findings
-are the result of this lane. The agent's scores are only meaningful next to them.
+On the first task a control with no model scored higher than the agent. On the second, one added
+line stating an answer form the test never shows moved the score from 9.9% to 43.4%. On the third,
+more than a third of the cases ask for a number that is not in what the agent is given. Those three
+findings are the result of this lane. The agent's scores are only meaningful next to them.
 
 ![FinAuditing with controls](../../../docs/release/media/finauditing-controls-light.svg)
 
@@ -88,18 +89,22 @@ once it was told the form, the plain run had named a right member in only 30 and
 empty list in 68. So the line changed what the agent went looking for. We have not separated how
 much of the gain is form and how much is the agent understanding the question better.
 
-*Our own reply line is part of the plain run, and it is not what held the score down.* The harness
-adds one line of its own to the benchmark's task text, saying how to reply. In FinSM that line
-repeats the benchmark's bare-concept example and adds "[] if you find none", which the benchmark
-never says. The plain run returned an empty list in 132 of 330 cases. To measure what our line
-caused, we ran the 330 cases again with a reply line that carries only the wrapper the harness
-needs (`--bare-reply`, the "bare reply line" row). Empty lists fell from 132 to 97, and macro-F1
-was 10.2% against 9.9%. On the 283 pair cases the agent got a hit in 1 with the ordinary line and
-in 6 with the bare one; on the 47 cases whose answer is bare concepts, in 41 both times. So our
-clause changed how often the agent gave up, and barely changed how often it was right. With one run
-each and no variance estimate, we do not read the 0.3-point difference as an effect. Every model
-run still gets a reply line from the harness, so "the benchmark's task text" is accurate and "the
-benchmark's prompt, unchanged" would not be.
+*Our own reply line is part of the plain run, and taking out what it adds did not raise the
+score.* The harness adds one line of its own to the benchmark's task text, saying how to reply. In
+FinSM that line repeats the benchmark's bare-concept example, asks for the list "most certain
+first", and adds "[] if you find none", which the benchmark never says. The plain run returned an
+empty list in 132 of 330 cases. To measure what our line caused, we ran the 330 cases again with a
+reply line that carries only the wrapper the harness needs (`--bare-reply`, the "bare reply line"
+row). Macro-F1 was 10.2% against 9.9%. On the 283 pair cases the agent got a hit in 1 with the
+ordinary line and in 6 with the bare one; on the 47 cases whose answer is bare concepts, in 41 both
+times. With one run each and no variance estimate, we do not read the 0.3-point difference as an
+effect. Empty lists fell from 132 to 97: 46 cases were empty only with the ordinary line and 11
+only with the bare one. We do not credit that fall to the "[] if you find none" clause. The bare
+line removes three things at once, the two runs were made two days apart, and inside a single run
+the same prompt got an empty list for one case and a list for another in 10 of 79 repeated prompts
+with the ordinary line and 19 of 79 with the bare one. Every model run still gets a reply line from
+the harness, so "the benchmark's task text" is accurate and "the benchmark's prompt, unchanged"
+would not be.
 
 *This lane does not show that FinSM needs the filing.* With no filing the agent returned an empty
 list all 330 times. That shows it did not guess; it does not show guessing would fail. A fixed
@@ -117,44 +122,118 @@ For reference, the paper's best FinSM scores over the first 20 entries are 12.42
 and 10.8% there, and 14.2% and 11.3% with the bare reply line. As with FinRE this is not
 like-for-like: a newer model, our reply line, and our port of the scorer.
 
+### FinMR: give the value a filing reports, and the value it should be (332 cases)
+
+Each case names one line item and one period and asks two things: what value does the filing
+report for it, and what should that value be under the filing's own calculation rules (for example,
+a total that has to equal the sum of its parts). A case counts only if both numbers are right.
+
+| Run | What was given | Both values right | Accuracy | Reported value right |
+| --- | --- | --- | --- | --- |
+| Code-only reader (control) | No model: code that finds the fact for the item and period, and answers that value and the same value with its sign flipped | 45 of 332 | 13.6% | 184 of 332 |
+| No filing (control) | The task text and the two questions only | 0 of 332 | 0.0% | 15 of 332 |
+| Whole filing | The filing in the prompt, one model call | 103 of 332 | 31.0% | 184 of 332 |
+
+**How this was scored: it is not the benchmark's score.** The benchmark gives each answer to a
+judge model (`gpt-5-mini` in its notebook) together with three written rules: the answer must be an
+object with exactly the two fields; the reported value must equal the reference as a number; the
+calculated value must equal the reference as a number. No judge model was called here. `judgeFinMR`
+in `score.mjs` applies the three rules in code, in the judge prompt's order, and the tests run it
+on the four worked examples in the benchmark's `evaluate-FinMR-example.ipynb`. Three things follow
+from that:
+
+- Nothing was compared with what the judge model actually outputs. Where it is lenient or
+  inconsistent, these numbers will differ from the benchmark's.
+- The "as a number" rule carries the result. 528 of the 664 reference values are written with
+  thousands commas and no answer is, so matching the values as text would give 14 of 332, not 103.
+  The judge prompt itself says `-1,284` equals `-1284`.
+- The judge model would see the model's raw reply. Here the harness's `{"final": ...}` wrapper is
+  removed first, and the raw reply is not kept in the receipt. A value written with a currency sign
+  or a word would count as wrong in code; no answer in the whole-filing run contained one.
+
+`receipt-checks.py` re-types the rules in Python and gives the same four counts as `score.mjs` on
+both receipts (`receipt-checks.json`).
+
+**What this shows, and what it does not.**
+
+*The controls score low here.* With no filing the agent answered zero for both values all 332 times
+and got no case right. (It is credited with 15 reported values because in 15 cases the reference
+reported value is zero.) Code with no model gets 45. The agent with the filing gets 103. As with
+FinSM, the no-filing run shows the agent did not guess, not that guessing would fail. Two exact
+numbers are much harder to guess than one of three labels, but we did not test a guessing method.
+
+*More than a third of the cases ask for a number that is not in what the agent is given.* In 128 of
+the 332 cases, no fact of the item asked about carries the reference reported value anywhere in the
+prompt (`dataset-audit.json`). A fact for any period counts, so 128 is a floor. In 122 of those 128
+the section of the filing that holds the reported facts is one of the 185 the dataset cut off
+before its end, at about 32,768 characters. The task text says to answer 0 for a value that is not
+found. The agent did that in all 128, and all 128 were marked wrong. So a method that reads the
+value from what it is given can get at most 204 of 332 (61.4%), except by guessing. The agent got
+103 of those 204 (50.5%).
+
+*Where the other cases were lost.* In the 204 cases where the reported value can be read, the agent
+read it wrong in 20, and read it right but gave the wrong calculated value in 81. In 46 of the 81 it
+answered zero for the calculated value, which the task text allows when a value is "not computable".
+
+*On sign errors the agent usually read the value and then missed the flip.* In 117 cases the
+reference calculated value is the reported value with its sign flipped: the filing reports a number
+with the wrong sign. In 52 of the 117 the reported value cannot be read at all (the paragraph
+above). In the other 65 the agent read the reported value right in 45 and then gave the right
+calculated value in 11. Code that only flips the sign gets 45 of 332 in all. On the other 215 cases
+the agent got 92.
+
+*Some cases cannot all be answered right.* The 332 cases are 295 distinct prompts, and 50 cases sit
+in groups where the prompt is word-for-word identical but the reference answers differ. No method
+that answers the same prompt the same way can get more than 307 of 332.
+
+For reference, the paper's best FinMR accuracy is 13.86% (Fin-o1-14B, Section 4.3 and Figure 4 of
+version 3, read on 2026-12-04). This is further from like-for-like than the other two tasks: a
+newer model, our reply line, and a scorer that is code where the paper's is a judge model.
+
 ## What was not done
 
-- **FinMR, the third task, was not run.** Its official score needs a paid model as judge.
-- **FinSM was not run in search mode.** Only the whole-filing setting was measured.
+- **FinMR was not scored by the benchmark's judge model.** That needs a paid model. The FinMR
+  numbers here are the judge's written rules applied in code.
+- **FinSM and FinMR were not run in search mode.** Only the whole-filing setting was measured.
 - **One run per row, and answers do vary.** Because many cases share an identical prompt, one run
   already contains repeats. In the plain FinSM run, 35 of the 79 prompts used by more than one case
   got different lists for different cases; in the no-filing FinRE run, 24 of 58. With the filing,
-  FinRE varied on 2 of 58. A second run would not give exactly these numbers.
+  FinRE varied on 2 of 58, and FinMR on 1 of 21. A second run would not give exactly these numbers.
 - **Not the official scorer.** `score.mjs` ports the metric definitions from the benchmark's
-  evaluator notebooks (`StartKit/evaluateFinRE.ipynb`, `StartKit/evaluateFinSM.ipynb` at commit
-  `cee2b4e5`). `receipt-checks.py` recomputes the FinRE numbers with scikit-learn and the FinSM
-  numbers with the upstream formulas re-typed in Python; both agree to within floating-point error
-  on every receipt (`receipt-checks.json`).
-- **The dataset cuts every filing section at about 32,768 characters**, so some evidence is missing
-  for any method.
+  evaluator notebooks (`StartKit/evaluateFinRE.ipynb`, `StartKit/evaluateFinSM.ipynb` and, for the
+  judge's rules, `StartKit/evaluateFinMR.ipynb`, at commit `cee2b4e5`). `receipt-checks.py`
+  recomputes the FinRE numbers with scikit-learn, the FinSM numbers with the upstream formulas
+  re-typed in Python, and the FinMR counts with the judge's rules re-typed in Python; all agree
+  with `score.mjs` on every receipt (`receipt-checks.json`).
+- **The dataset cuts filing sections that run past about 32,768 characters**, so some evidence is
+  missing for any method.
 - **The findings about the benchmark come from one model and one release of the data.** They have
   not been raised with the benchmark's authors.
 
 The certified release's FinAuditing row (see the proof release table in the root README) scored a
 baseline output with no agent run: 142 of 440 on FinRE, which is what always answering
-`Inappropriateness` scores, and 0% on FinSM. This lane is the first time the agent actually ran on
+`Inappropriateness` scores, and 0% on FinSM. It checked the format of FinMR answers and did not
+score them. This lane is the first time the agent actually ran on
 this benchmark. It does not replace that row.
 
 ## Reproduce
 
-The dataset is not committed. Download `TheFinAI/FinRE` and `TheFinAI/FinSM` from Hugging Face, then:
+The dataset is not committed. Download `TheFinAI/FinRE`, `TheFinAI/FinSM` and `TheFinAI/FinMR` from Hugging Face, then:
 
 ```bash
 python -I evals/public-lanes/finauditing/export.py <FinRE parquet> finre.jsonl
 python -I evals/public-lanes/finauditing/export.py <FinSM parquet> finsm.jsonl
-python -I evals/public-lanes/finauditing/dataset-audit.py finre.jsonl finsm.jsonl dataset-audit.json
-python -I evals/public-lanes/finauditing/receipt-checks.py docs/eval/public-lanes/finauditing finre.jsonl finsm.jsonl receipt-checks.json
+python -I evals/public-lanes/finauditing/export.py <FinMR parquet> finmr.jsonl
+python -I evals/public-lanes/finauditing/dataset-audit.py finre.jsonl finsm.jsonl dataset-audit.json finmr.jsonl
+python -I evals/public-lanes/finauditing/receipt-checks.py docs/eval/public-lanes/finauditing finre.jsonl finsm.jsonl receipt-checks.json <folder with the two 40-case re-runs> finmr.jsonl
 
 npx --no-install tsx evals/public-lanes/finauditing/run.ts --task finre --mode rule   --data finre.jsonl --out finre-rule.json   --limit 440
 npx --no-install tsx evals/public-lanes/finauditing/run.ts --task finre --mode blind  --data finre.jsonl --out finre-blind.json  --limit 440 --launcher <codex wrapper>
 npx --no-install tsx evals/public-lanes/finauditing/run.ts --task finre --mode full   --data finre.jsonl --out finre-full.json   --limit 440 --launcher <codex wrapper>
 npx --no-install tsx evals/public-lanes/finauditing/run.ts --task finre --mode search --data finre.jsonl --out finre-search.json --limit 440 --launcher <codex wrapper>
 npx --no-install tsx evals/public-lanes/finauditing/run.ts --task finsm --mode full   --data finsm.jsonl --out finsm-full.json   --limit 330 --launcher <codex wrapper> [--format-hint] [--bare-reply]
+npx --no-install tsx evals/public-lanes/finauditing/run.ts --task finmr --mode blind  --data finmr.jsonl --out finmr-blind.json  --limit 332 --launcher <codex wrapper>
+npx --no-install tsx evals/public-lanes/finauditing/run.ts --task finmr --mode full   --data finmr.jsonl --out finmr-full.json   --limit 332 --launcher <codex wrapper>
 ```
 
 `export.py` leaves out the dataset's `dqc_id` column on purpose: in FinRE each value of it maps to

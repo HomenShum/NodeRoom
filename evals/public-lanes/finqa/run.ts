@@ -91,7 +91,7 @@ export function parseReply(text: string): Reply {
       return { kind: "final", text: parsed.percent === true ? `ANSWER: ${value * 100}%` : `ANSWER: ${value}` };
     }
     if (typeof parsed.final === "string") return { kind: "final", text: parsed.final };
-    if (Array.isArray(parsed.final)) return { kind: "final", text: JSON.stringify(parsed.final) }; // a list answer (FinAuditing FinSM)
+    if (parsed.final && typeof parsed.final === "object") return { kind: "final", text: JSON.stringify(parsed.final) }; // a list or an object answer (FinAuditing FinSM, FinMR)
     if (typeof parsed.tool === "string") return { kind: "tool", tool: parsed.tool, args: parsed.args ?? {} };
   } catch { /* not JSON, or an expression that is not arithmetic */ }
   return { kind: "unparseable", text: text.slice(0, 500) };

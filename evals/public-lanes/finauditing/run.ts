@@ -1,15 +1,17 @@
 /**
- * Runs two of FinAuditing's three tasks through the NodeAgent frame runner with a model reached
+ * Runs FinAuditing's three tasks through the NodeAgent frame runner with a model reached
  * through a local, already signed-in CLI. No provider key is read and no API is billed by this script.
  *
  *   python -I evals/public-lanes/finauditing/export.py <task parquet> <cases.jsonl>
- *   npx --no-install tsx evals/public-lanes/finauditing/run.ts --task finre|finsm --data <cases.jsonl>
+ *   npx --no-install tsx evals/public-lanes/finauditing/run.ts --task finre|finsm|finmr --data <cases.jsonl>
  *        --out <receipt.json> --launcher <script that wraps `codex exec`>
  *        [--mode search|full|blind|rule] [--limit 30] [--offset 0] [--concurrency 8] [--format-hint] [--bare-reply]
  *
- * Both tasks hand an auditor about 100,000 characters of one company's XBRL filing.
+ * Every task hands an auditor about 100,000 characters of one company's XBRL filing.
  * - finre: given two elements of the filing, say which of three kinds of structural error links them.
  * - finsm: given an audit rule in words, list the US-GAAP concepts in the filing that break it.
+ * - finmr: given one concept and period, give the value the filing reports and the value its
+ *   calculation relationships say it should be.
  *
  * Four ways to run a case:
  * - "search": the agent gets the question and three tools to look through the filing (list its
@@ -32,13 +34,14 @@ import type { AgentTool } from "../../../src/nodeagent/core/types";
 import { inMemoryRoomTools } from "../../../examples/temporal-diligence-reference/run-frame";
 import { MAX_CONCURRENCY, cliModel, pool } from "../finqa/run";
 // @ts-expect-error plain .mjs module without type declarations
-import { normalizeLabel, parseTagList, scoreFinRE, scoreFinSM } from "./score.mjs";
+import { judgeFinMR, normalizeLabel, parseAnswerObject, parseTagList, scoreFinMR, scoreFinRE, scoreFinSM } from "./score.mjs";
 
-export interface AuditCase { id: number; query: string; answer: string }
+export interface AuditCase { id: number; query: string; answer: string | Record<string, string> }
 export type Mode = "search" | "full" | "blind" | "rule";
-export type TaskId = "finre" | "finsm";
+export type TaskId = "finre" | "finsm" | "finmr";
 export interface Section { name: string; lines: string[] }
-type Prediction = string | string[];
+type Prediction = string | string[] | Record<string, unknown>;
+type Score = (rows: Array<{ gold: Prediction; prediction: Prediction }>) => Record<string, unknown> & { correct: number };
 
 const MAX_STEPS = 10;
 const MAX_HITS = 30;
@@ -47,7 +50,7 @@ const LINE_CHARS = 400;
 
 /** Split a benchmark prompt into its task text, its filing sections and its question. */
 export function parseCase(query: string): { task: string; sections: Section[]; filing: string; question: string } {
-  const questionAt = query.lastIndexOf("\nQuestion:");
+  const questionAt = Math.max(query.lastIndexOf("\nQuestion:"), query.lastIndexOf("\nQuestion1:")); // FinMR asks two numbered questions
   if (questionAt < 0) throw new Error("case has no Question line");
   const question = query.slice(questionAt).replace(/\nAnswer:\s*$/, "").trim();
   const parts = query.slice(0, questionAt).split(/^##([^\n]{1,80})\n/m);
@@ -102,11 +105,11 @@ const TASKS = {
     name: "FinRE", source: "https://huggingface.co/datasets/TheFinAI/FinRE", evaluator: "StartKit/evaluateFinRE.ipynb", metric: "FinRE accuracy and macro-F1",
     finalForm: '{"final":"<exactly one of Reversal, Inappropriateness, CombinationErr>"}',
     searchHint: "Search for both concepts named in the question, in the filing's linkbases and in the US GAAP Taxonomy section, and compare how the filing relates them with how the taxonomy does.",
-    gold: (answer: string): Prediction => answer,
+    gold: (answer: AuditCase["answer"]): Prediction => answer,
     read: (finalText: string): Prediction => normalizeLabel(finalText),
     empty: "invalid" as Prediction,
     correct: (prediction: Prediction, gold: Prediction) => prediction === gold,
-    score: scoreFinRE as (rows: Array<{ gold: Prediction; prediction: Prediction }>) => Record<string, unknown> & { correct: number },
+    score: scoreFinRE as Score,
     headline: (score: Record<string, unknown>) => `macro-F1 ${(score.macroF1 as number).toFixed(3)}`,
     caveats: ["A rule that reads only the endings of the two concept names in the question (run with --mode rule) answers every case in this set correctly. This task does not test reading the filing; quote its scores only next to that control.", "Three labels: always answering the commonest one scores 192 of 440 (43.6%) on the whole set."],
   },
@@ -114,14 +117,27 @@ const TASKS = {
     name: "FinSM", source: "https://huggingface.co/datasets/TheFinAI/FinSM", evaluator: "StartKit/evaluateFinSM.ipynb", metric: "FinSM hit rate, recall and macro-F1 at 1, 5, 10 and 20",
     finalForm: '{"final":["us-gaap:Revenues","us-gaap:OperatingIncomeLoss"]}   (the erroneous concepts, most certain first; [] if you find none)',
     searchHint: "Work out which sections the rule in the question is about, read them through, and list only concepts you saw in the filing.",
-    gold: (answer: string): Prediction => parseTagList(answer),
+    gold: (answer: AuditCase["answer"]): Prediction => parseTagList(answer),
     read: (finalText: string): Prediction => parseTagList(finalText),
     empty: [] as Prediction,
     // A case is "correct" here only when the predicted set equals the gold set. The headline metrics give partial credit.
-    correct: (prediction: Prediction, gold: Prediction) => prediction.length === gold.length && [...gold].every((tag) => prediction.includes(tag)),
-    score: scoreFinSM as (rows: Array<{ gold: Prediction; prediction: Prediction }>) => Record<string, unknown> & { correct: number },
+    correct: (prediction: Prediction, gold: Prediction) => (prediction as string[]).length === (gold as string[]).length && (gold as string[]).every((tag) => (prediction as string[]).includes(tag)),
+    score: scoreFinSM as Score,
     headline: (score: Record<string, unknown>) => `macro-F1@avg ${((score.macroF1AtAvg as number) * 100).toFixed(1)}%`,
     caveats: ["The gold answers are stored as Python list text; they are read with the same single-quote fix the benchmark's evaluator applies to predictions."],
+  },
+  finmr: {
+    name: "FinMR", source: "https://huggingface.co/datasets/TheFinAI/FinMR", evaluator: "StartKit/evaluateFinMR.ipynb", metric: "FinMR accuracy and the three error rates, by the judge prompt's rules applied in code",
+    // Only the wrapper: the task text already says what the object must hold.
+    finalForm: '{"final":<the JSON object the task above asks for>}',
+    searchHint: "Find the fact for the concept and period in the Instance document. Then find the concept's calculation relationships in the Calculation linkbase and read the facts they name.",
+    gold: (answer: AuditCase["answer"]): Prediction => answer,
+    read: (finalText: string): Prediction => parseAnswerObject(finalText) ?? finalText,
+    empty: {} as Prediction,
+    correct: (prediction: Prediction, gold: Prediction) => judgeFinMR(gold, prediction) === "A",
+    score: scoreFinMR as Score,
+    headline: (score: Record<string, unknown>) => `accuracy ${((score.accuracy as number) * 100).toFixed(1)}%`,
+    caveats: ["The benchmark scores FinMR with a judge model (gpt-5-mini in its notebook) that is told three rules. This run applies those rules in code and calls no judge, so it is not the benchmark's score. Nothing here was compared with that judge's output.", "A value written as anything but a plain number, for example with a currency sign, counts as wrong here; a judge model might accept it."],
   },
 } as const;
 
@@ -187,7 +203,7 @@ export async function runCase(item: AuditCase, mode: Mode, taskId: TaskId = "fin
 if (process.argv[1]?.replace(/\\/g, "/").endsWith("evals/public-lanes/finauditing/run.ts")) {
   const arg = (name: string, fallback?: string) => { const at = process.argv.indexOf(`--${name}`); return at >= 0 ? process.argv[at + 1] : fallback; };
   const pick = <T extends string>(name: string, allowed: readonly T[]): T => { const value = arg(name, allowed[0]) as T; if (!allowed.includes(value)) throw new Error(`--${name} must be one of ${allowed.join(", ")}`); return value; };
-  const taskId = pick("task", ["finre", "finsm"] as const);
+  const taskId = pick("task", ["finre", "finsm", "finmr"] as const);
   const mode = pick("mode", ["search", "full", "blind", "rule"] as const);
   if (mode === "rule" && taskId !== "finre") throw new Error("--mode rule exists for finre only");
   const formatHint = process.argv.includes("--format-hint");

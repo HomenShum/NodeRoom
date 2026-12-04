@@ -261,6 +261,8 @@ export function readFinauditing(dir = FINAUDITING) {
     dir, audit: read("dataset-audit"),
     finre: { rule: read("finre-rule"), blind: read("finre-blind"), full: read("finre-full"), search: read("finre-search") },
     finsm: { blind: read("finsm-blind"), full: read("finsm-full"), told: read("finsm-full-format-told") },
+    finmr: { blind: read("finmr-blind"), full: read("finmr-full") },
+    checks: read("receipt-checks"),
   };
 }
 
@@ -268,7 +270,8 @@ export function readFinauditing(dir = FINAUDITING) {
  * The rows of the FinAuditing picture. A control is a run that should score badly if the task tests
  * what it says it tests: no filing, or no model at all. Controls are drawn grey, agent runs in colour.
  */
-export function finauditingPanels({ audit, finre, finsm }) {
+export function finauditingPanels({ audit, finre, finsm, finmr, checks }) {
+  const missing = checks.finmrWholeFilingRun.noFactOfTheAskedItemCarriesTheReferenceReportedValue;
   const accuracy = (label, receipt, control) => ({ label, control, value: receipt.summary.accuracy, detail: `${int(receipt.summary.correct)} of ${int(receipt.summary.cases)}` });
   const f1 = (label, receipt, control) => ({ label, control, value: receipt.summary.macroF1AtAvg, detail: `${int(receipt.summary.correct)} of ${int(receipt.summary.cases)} exact` });
   const finreRows = [
@@ -294,6 +297,19 @@ export function finauditingPanels({ audit, finre, finsm }) {
         "The added line changed what the agent looked for, not only how it wrote the answer. It is our setting, not the benchmark's.",
         `${int(audit.finsm.casesInThoseGroups)} cases share a word-for-word identical prompt with a case that has a different answer.`,
       ] },
+    { title: "FinMR: give the value a filing reports, and the value it should be", unit: `${int(finmr.full.summary.cases)} cases · both values right, by the judge's written rules applied in code`,
+      rows: [
+        { label: "Code that finds the fact and flips its sign: no model", control: true, value: audit.finmr.codeOnlyReaderThatFlipsTheSign.allCorrect / audit.finmr.cases, detail: `${int(audit.finmr.codeOnlyReaderThatFlipsTheSign.allCorrect)} of ${int(audit.finmr.cases)}` },
+        accuracy(finmr.blind.summary.answeredZeroForBoth === finmr.blind.summary.cases ? "Agent with no filing: it answered zero every time" : "Agent with no filing", finmr.blind, true),
+        accuracy("Agent, whole filing in the prompt", finmr.full, false),
+      ],
+      reading: [
+        `In ${int(audit.finmr.noFactOfTheAskedItemCarriesTheReferenceReportedValue)} of ${int(audit.finmr.cases)} cases, no fact of the item asked about carries the reference reported value in what the agent is shown.`,
+        // Said only while the receipt says so: every one of those cases answered zero, and none scored.
+        ...(missing.agentAnsweredZeroForTheReportedValue === missing.cases && missing.allCorrect === 0
+          ? [`In all ${int(missing.cases)} the agent answered zero, as the task tells it to when a value is not found, and was marked wrong.`] : []),
+        "The benchmark scores this task with a judge model. None was called here: its three written rules were applied in code.",
+      ] },
   ];
 }
 
@@ -312,7 +328,7 @@ export function renderFinauditingControls(data, theme) {
   out.push(`<rect x="${X}" y="46" width="10" height="10" rx="2" fill="none" stroke="${t.accent}" stroke-width="2"/>`);
   out.push(`<text x="${X + 22}" y="56" font-family="${MONO}" font-size="15" letter-spacing="1.2" fill="${t.accentInk}">EXPLORATION LANE · UNOFFICIAL · RUN WITH CONTROLS</text>`);
   out.push(`<text x="${X}" y="104" font-family="${SANS}" font-size="36" font-weight="700" fill="${t.ink}">FinAuditing: what each score does and does not show</text>`);
-  out.push(`<text x="${X}" y="138" font-family="${SANS}" font-size="19" fill="${t.muted}">Two public audit tasks over company XBRL filings. Grey rows are controls: runs with no filing, or with no model at all.</text>`);
+  out.push(`<text x="${X}" y="138" font-family="${SANS}" font-size="19" fill="${t.muted}">Three public audit tasks over company XBRL filings. Grey rows are controls: runs with no filing, or with no model at all.</text>`);
   let y = HEAD;
   for (const panel of panels) {
     out.push(`<line x1="${X}" y1="${y}" x2="${RIGHT}" y2="${y}" stroke="${t.line}"/>`);
@@ -331,7 +347,7 @@ export function renderFinauditingControls(data, theme) {
     y = ny + PANEL_FOOT + panel.reading.length * LINE;
   }
   out.push(`<line x1="${X}" y1="${y}" x2="${RIGHT}" y2="${y}" stroke="${t.line}"/>`);
-  out.push(`<text x="${X}" y="${y + 38}" font-family="${SANS}" font-size="16" fill="${t.muted}">The benchmark's own metric definitions, ported; one run each; ${esc(model.name)} · ${esc(model.effort)}, ${model.apiCostUsd === 0 ? "no API charge" : esc(usd(model.apiCostUsd))}. The third task, FinMR, was not run.</text>`);
+  out.push(`<text x="${X}" y="${y + 38}" font-family="${SANS}" font-size="16" fill="${t.muted}">The benchmark's own metric definitions, ported; one run each; ${esc(model.name)} · ${esc(model.effort)}, ${model.apiCostUsd === 0 ? "no API charge" : esc(usd(model.apiCostUsd))}. FinMR: our port of the judge's rules, no judge model.</text>`);
   out.push(`<text x="${X}" y="${y + 64}" font-family="${MONO}" font-size="14" fill="${t.faint}">source: ${esc(data.dir)}/*.json</text>`);
   out.push(`</svg>`);
   return `${out.join("\n")}\n`;

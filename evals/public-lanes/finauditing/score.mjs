@@ -102,3 +102,56 @@ export function scoreFinSM(rows) {
     hitRateAtAvg: mean(atK.map((row) => row.hitRate)), recallAtAvg: mean(atK.map((row) => row.recall)), macroF1AtAvg: mean(atK.map((row) => row.macroF1)),
   };
 }
+
+// FinMR scoring. The benchmark's evaluator (StartKit/evaluateFinMR.ipynb at the same commit) sends each
+// answer to a judge model with three rules to apply in order and one letter to return. The rules are
+// mechanical (same two keys, same number, same number), so this applies them in code. It is not the
+// benchmark's judge: no model reads the answer, and nothing here was compared with that judge's output.
+
+export const FINMR_KEYS = ["extracted_value", "calculated_value"];
+
+/** Read the answer object out of whatever was written, or null when there is none. */
+export function parseAnswerObject(raw) {
+  if (raw && typeof raw === "object") return Array.isArray(raw) ? null : raw;
+  if (typeof raw !== "string") return null;
+  const text = raw.trim().replace(/^```[a-zA-Z0-9]*\n/, "").replace(/\n```$/, "").trim();
+  for (const candidate of [text, /\{[\s\S]*\}/.exec(text)?.[0]].filter(Boolean)) {
+    try { const parsed = JSON.parse(candidate); if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed; } catch { /* try the next reading */ }
+  }
+  return null;
+}
+
+/** What a written value means as a number: "-1,284" and "-1284" are equal. NaN when it is not a plain number. */
+export function numericMeaning(value) {
+  const text = String(value ?? "").replace(/[,\s]/g, "");
+  return /^[-+]?(\d+\.?\d*|\.\d+)$/.test(text) ? Number(text) : NaN;
+}
+
+/**
+ * One letter per answer, by the judge prompt's rules in its order: S the answer is not an object with
+ * exactly the two keys, E the reported value differs, C the calculated value differs, A all three hold.
+ * A value that is not a plain number can equal nothing, so it gets E or C.
+ */
+export function judgeFinMR(gold, prediction) {
+  const answer = parseAnswerObject(prediction);
+  if (!answer || Object.keys(answer).length !== 2 || !FINMR_KEYS.every((key) => key in answer)) return "S";
+  if (numericMeaning(answer.extracted_value) !== numericMeaning(gold.extracted_value)) return "E";
+  return numericMeaning(answer.calculated_value) === numericMeaning(gold.calculated_value) ? "A" : "C";
+}
+
+/** Upstream's four rates for a list of { gold, prediction } rows. Every row gets a letter, so every row is "evaluated". */
+export function scoreFinMR(rows) {
+  const letters = rows.map((row) => judgeFinMR(row.gold, row.prediction));
+  const count = (letter) => letters.filter((item) => item === letter).length;
+  const n = rows.length;
+  const rate = (letter) => (n ? count(letter) / n : 0);
+  const zero = (row) => { const answer = parseAnswerObject(row.prediction); return Boolean(answer) && FINMR_KEYS.every((key) => numericMeaning(answer[key]) === 0); };
+  return {
+    n, correct: count("A"), accuracy: rate("A"),
+    structuralErrors: count("S"), extractionErrors: count("E"), calculationErrors: count("C"),
+    structuralErrorRate: rate("S"), extractionErrorRate: rate("E"), calculationErrorRate: rate("C"),
+    // Right reported value, whatever the calculated value: letters A and C.
+    reportedValueRight: count("A") + count("C"),
+    answeredZeroForBoth: rows.filter(zero).length,
+  };
+}

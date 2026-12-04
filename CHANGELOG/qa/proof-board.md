@@ -1,5 +1,19 @@
 # Proof board (scripts/proof-board.mjs)
 
+## 2026-12-04 — Add the FinMR panel to the FinAuditing image
+
+The FinAuditing image gains a third panel for FinMR: a no-model control, the
+no-filing control and the agent with the whole filing. Under it the image says
+that in 128 of 332 cases no fact of the item asked about carries the reference
+value in what the agent is shown,
+that the agent answered zero in all of them (drawn only while the receipt
+checks say so), and that no judge model was called. The footer no longer says
+FinMR was not run. The root README's paragraph and alt text follow.
+
+**Commit**: this commit. **Author**: Claude Code session for Homen Shum.
+
+**Evidence**: `tests/proofBoard.test.ts`, `node scripts/proof-board.mjs --check`, `docs/release/media/finauditing-controls-{light,dark}.svg`
+
 ## 2026-12-02 — Add a FinAuditing image that draws controls beside agent runs
 
 Add a third exploration image, drawn from the receipts and the dataset audit in
