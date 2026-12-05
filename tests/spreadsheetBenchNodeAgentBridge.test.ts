@@ -800,6 +800,220 @@ describe("SpreadsheetBench canonical NodeAgent bridge", () => {
     expect(cell.numFmt).toBe("0.0%");
   });
 
+  // An agent that mistakes a filled input for a new cell sends kind "create". The in-memory room engine
+  // refuses that as a duplicate; the bridge used to answer with a version conflict, and re-reading the
+  // version and retrying produced the same conflict again (expected 1, actual 1), which no retry can clear.
+  it("refuses a create on a filled cell as a duplicate, so retrying at the re-read version cannot loop", async () => {
+    const root = tempRoot();
+    const instruction = "Set Model!A1 to 5 and preserve every other cell.";
+    const task = await stagedTask(root, instruction);
+    const candidate = join(root, "output", "duplicate-create.xlsx");
+    const create = { artifactId: "Model", elementId: "A1", value: 5, kind: "create" };
+
+    const receipt = await runSpreadsheetBenchNodeAgentBridge({
+      agentManifestPath: task.agentManifest,
+      candidateWorkbookPath: candidate,
+      model: scriptedStepsModel("scripted-duplicate-create", [
+        ["inspect_workbook", { instruction, artifactId: "Model", maxCells: 40 }],
+        ["verify_workbook", { instruction, artifactId: "Model", afterWrite: false, operations: [{ elementId: "A1", value: 5 }] }],
+        ["write_locked_cell", { ...create, reason: "add the input" }],
+        ["write_locked_cell", { ...create, baseVersion: 1, reason: "retry at the version read back" }],
+        ["write_locked_cell", { ...create, baseVersion: 1, reason: "retry again" }],
+        // An edit still needs the current version.
+        ["write_locked_cell", { artifactId: "Model", elementId: "A1", value: 5, baseVersion: 0, reason: "edit at an old version" }],
+        // The batch tool checks every version before writing, so its first answer is a conflict the
+        // agent can act on (expected 0, actual 1); the retry at the version read back reaches the bridge.
+        ["write_locked_cells", { artifactId: "Model", reason: "add the input", ops: [{ elementId: "A1", value: 5, kind: "create" }] }],
+        ["write_locked_cells", { artifactId: "Model", reason: "retry at the version read back", ops: [{ elementId: "A1", value: 5, kind: "create", baseVersion: 1 }] }],
+        ["read_range", { artifactId: "Model", elementIds: ["A1"] }],
+      ]),
+      traceId: "trace_sbench_duplicate_create",
+      maxSteps: 11,
+      now: () => 2_100,
+    });
+
+    const writes = receipt.frame.agentResult.trace.filter((event) => event.tool === "write_locked_cell");
+    expect(writes).toHaveLength(4);
+    for (const write of writes.slice(0, 3)) {
+      expect(write.result).toMatchObject({ ok: false, error: "duplicate" });
+      expect(write.result).not.toHaveProperty("conflict");
+    }
+    expect(writes[3].result).toMatchObject({ ok: false, conflict: true, expected: 0, actual: 1 });
+    const batches = receipt.frame.agentResult.trace.filter((event) => event.tool === "write_locked_cells");
+    expect(batches.map((batch) => batch.result)).toMatchObject([
+      { ok: false, conflict: true, results: [{ conflict: true, expected: 0, actual: 1, elementId: "A1" }] },
+      { ok: false, results: [{ ok: false, error: "duplicate", elementId: "A1" }] },
+    ]);
+    // Read back what the agent sees, not only the file: a refusal that still wrote the value in memory
+    // would not reach the emitted workbook, because only recorded changes are packaged.
+    const read = receipt.frame.agentResult.trace.find((event) => event.tool === "read_range");
+    expect(read?.result).toMatchObject([{ id: "A1", value: 2, version: 1 }]);
+    expect(receipt.outcome).toMatchObject({ changedCellCount: 0 });
+
+    const emitted = new ExcelJS.Workbook();
+    await emitted.xlsx.readFile(candidate);
+    expect(emitted.getWorksheet("Model")!.getCell("A1").value).toBe(2);
+  });
+
+  it("creates a cell nobody has written only at version 0, and refuses a second create even when it holds 0", async () => {
+    const root = tempRoot();
+    const instruction = "Set Model!D1 to 0 and preserve every other cell.";
+    const task = await stagedTask(root, instruction);
+    const candidate = join(root, "output", "new-cell-create.xlsx");
+    const operation = { elementId: "D1", value: 0 };
+    const preflight: [string, Record<string, unknown>] =
+      ["verify_workbook", { instruction, artifactId: "Model", afterWrite: false, operations: [operation] }];
+
+    const receipt = await runSpreadsheetBenchNodeAgentBridge({
+      agentManifestPath: task.agentManifest,
+      candidateWorkbookPath: candidate,
+      model: scriptedStepsModel("scripted-new-cell-create", [
+        ["inspect_workbook", { instruction, artifactId: "Model", maxCells: 40 }],
+        preflight,
+        ["write_locked_cell", { artifactId: "Model", ...operation, kind: "create", baseVersion: 5, reason: "add the input at a wrong version" }],
+        ["write_locked_cell", { artifactId: "Model", ...operation, kind: "create", reason: "add the input" }],
+        ["verify_workbook", { instruction, artifactId: "Model", afterWrite: true, operations: [operation] }],
+        preflight,
+        ["write_locked_cell", { artifactId: "Model", ...operation, kind: "create", baseVersion: 1, reason: "add the input twice" }],
+      ]),
+      traceId: "trace_sbench_new_cell_create",
+      maxSteps: 9,
+      now: () => 2_200,
+    });
+
+    const writes = receipt.frame.agentResult.trace.filter((event) => event.tool === "write_locked_cell");
+    expect(writes.map((write) => write.result)).toMatchObject([
+      { ok: false, conflict: true, expected: 5, actual: 0 },
+      { ok: true, version: 1 },
+      { ok: false, error: "duplicate" },
+    ]);
+    expect(receipt.outcome).toMatchObject({ changedCellCount: 1 });
+
+    const emitted = new ExcelJS.Workbook();
+    await emitted.xlsx.readFile(candidate);
+    expect(emitted.getWorksheet("Model")!.getCell("D1").value).toBe(0);
+  });
+
+  // Clearing a cell does not reset its version to 0, so the agent's first create after a clear meets a
+  // conflict; it used to meet the same conflict again at the version it read back (expected 2, actual 2).
+  it.each(["write_locked_cell", "write_locked_cells"])("creates a cell again after the agent cleared it, once it re-reads the version (%s)", async (tool) => {
+    const root = tempRoot();
+    const instruction = "Put 7 in Model!D1, clear it, then put 9 in Model!D1.";
+    const task = await stagedTask(root, instruction);
+    const candidate = join(root, "output", `recreate-cleared-cell-${tool}.xlsx`);
+    const first = { elementId: "D1", value: 7 };
+    const cleared = { elementId: "D1", value: null };
+    const second = { elementId: "D1", value: 9 };
+    const verify = (operation: Record<string, unknown>, afterWrite: boolean): [string, Record<string, unknown>] =>
+      ["verify_workbook", { instruction, artifactId: "Model", afterWrite, operations: [operation] }];
+    const write = (operation: Record<string, unknown>, reason: string): [string, Record<string, unknown>] =>
+      tool === "write_locked_cell"
+        ? [tool, { artifactId: "Model", ...operation, reason }]
+        : [tool, { artifactId: "Model", reason, ops: [operation] }];
+
+    const receipt = await runSpreadsheetBenchNodeAgentBridge({
+      agentManifestPath: task.agentManifest,
+      candidateWorkbookPath: candidate,
+      model: scriptedStepsModel(`scripted-recreate-cleared-cell-${tool}`, [
+        ["inspect_workbook", { instruction, artifactId: "Model", maxCells: 40 }],
+        verify(first, false),
+        write({ ...first, kind: "create" }, "add the input"),
+        verify(first, true),
+        verify(cleared, false),
+        write({ ...cleared, kind: "delete", baseVersion: 0 }, "clear at an old version"),
+        write({ ...cleared, kind: "delete", baseVersion: 1 }, "clear the input"),
+        verify(cleared, true),
+        verify(second, false),
+        write({ ...second, kind: "create" }, "add the input again"),
+        write({ ...second, kind: "create", baseVersion: 2 }, "retry at the version read back"),
+        verify(second, true),
+      ]),
+      traceId: `trace_sbench_recreate_cleared_cell_${tool}`,
+      maxSteps: 14,
+      now: () => 2_300,
+    });
+
+    const outcomes = receipt.frame.agentResult.trace
+      .filter((event) => event.tool === tool)
+      .map((event) => tool === "write_locked_cells" ? (event.result as { results?: unknown[] }).results?.[0] : event.result);
+    expect(outcomes).toMatchObject([
+      { ok: true, version: 1 },
+      { ok: false, conflict: true, expected: 0, actual: 1 },
+      { ok: true, version: 2 },
+      { ok: false, conflict: true, expected: 0, actual: 2 },
+      { ok: true, version: 3 },
+    ]);
+    expect(receipt.outcome).toMatchObject({ finalVerificationStatus: "passed" });
+
+    const emitted = new ExcelJS.Workbook();
+    await emitted.xlsx.readFile(candidate);
+    expect(emitted.getWorksheet("Model")!.getCell("D1").value).toBe(9);
+  });
+
+  // An agent laying out new cells edits an input and creates cells in one batch, then repeats some
+  // creates. Versions are per cell, so the creates still go through at 0 after the edit; an empty
+  // string and false are values, so repeating their creates is a duplicate.
+  it("keeps versions per cell and decides filled by value while an agent lays out new cells", async () => {
+    const root = tempRoot();
+    // No cell addresses in the instruction: preflight requires a plan to cover every address named
+    // there, and the repeated creates below each preflight one cell.
+    const instruction = "Lay out the new input block next to the model and preserve every other cell.";
+    const task = await stagedTask(root, instruction);
+    const candidate = join(root, "output", "layout-new-cells.xlsx");
+    const layout = [
+      { elementId: "A2", value: 4 },
+      { elementId: "E1", value: "" },
+      { elementId: "E2", value: false },
+    ];
+    const verify = (operations: Array<Record<string, unknown>>, afterWrite: boolean): [string, Record<string, unknown>] =>
+      ["verify_workbook", { instruction, artifactId: "Model", afterWrite, operations }];
+    const createAgain = (operation: Record<string, unknown>): Array<[string, Record<string, unknown>]> => [
+      verify([operation], false),
+      ["write_locked_cell", { artifactId: "Model", ...operation, kind: "create", baseVersion: 1, reason: "add the cell again" }],
+    ];
+
+    const receipt = await runSpreadsheetBenchNodeAgentBridge({
+      agentManifestPath: task.agentManifest,
+      candidateWorkbookPath: candidate,
+      model: scriptedStepsModel("scripted-layout-new-cells", [
+        ["inspect_workbook", { instruction, artifactId: "Model", maxCells: 40 }],
+        verify(layout, false),
+        ["write_locked_cells", {
+          artifactId: "Model",
+          reason: "lay out the new cells",
+          ops: [layout[0], { ...layout[1], kind: "create" }, { ...layout[2], kind: "create" }],
+        }],
+        verify(layout, true),
+        ...createAgain({ elementId: "E1", value: "" }),
+        ...createAgain({ elementId: "E2", value: false }),
+      ]),
+      traceId: "trace_sbench_layout_new_cells",
+      maxSteps: 10,
+      now: () => 2_400,
+    });
+
+    const batch = receipt.frame.agentResult.trace.find((event) => event.tool === "write_locked_cells");
+    expect(batch?.result).toMatchObject({
+      ok: true,
+      results: [
+        { elementId: "A2", ok: true, version: 2 },
+        { elementId: "E1", ok: true, version: 1 },
+        { elementId: "E2", ok: true, version: 1 },
+      ],
+    });
+    const singles = receipt.frame.agentResult.trace.filter((event) => event.tool === "write_locked_cell");
+    expect(singles.map((write) => write.result)).toMatchObject([
+      { ok: false, error: "duplicate" },
+      { ok: false, error: "duplicate" },
+    ]);
+
+    const emitted = new ExcelJS.Workbook();
+    await emitted.xlsx.readFile(candidate);
+    const sheet = emitted.getWorksheet("Model")!;
+    expect(sheet.getCell("A2").value).toBe(4);
+    expect(sheet.getCell("E2").value).toBe(false);
+  });
+
   it("replays the live placeholder trace and fails closed without mutating the workbook", async () => {
     const root = tempRoot();
     const inputName = "01-Double Counting_input.xlsx";
@@ -1275,6 +1489,18 @@ function stageGuardRecoveryModel(): AgentModel {
         done: true,
         usage: { inputTokens: 5, outputTokens: 3 },
       };
+    },
+  };
+}
+
+function scriptedStepsModel(name: string, steps: Array<[string, Record<string, unknown>]>): AgentModel {
+  let callIndex = 0;
+  return {
+    name,
+    async next(): Promise<AgentStep> {
+      const next = steps[callIndex++];
+      if (next) return step(`${name}-${callIndex}`, next[0], next[1]);
+      return { text: "Scripted steps finished.", toolCalls: [], done: true };
     },
   };
 }
