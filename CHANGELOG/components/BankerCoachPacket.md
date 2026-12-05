@@ -1,5 +1,169 @@
 # BankerCoachPacket
 
+## 2026-12-05 — Keep other companies' verified sources from making a packet client-ready, and read the cards that count first
+
+A banker preparing a company's review reads its coach packet in several
+places: a "verified" or "N review" badge beside the company's name on the
+coach panel; "client-ready: yes / not yet" with counts of verified, needing
+review and manual evidence in Today's Brief; the trace surface's "Agent ·
+<company> diligence" verdict; the Coach tab's "Verify before partner use" cue;
+and the review update ("<company> has N evidence card(s): X verified, Y
+requiring review", then its sources). All of these counted the room's first
+ten evidence cards (nine beside the Agent wiki), in artifact order, whichever
+company's row each card was read from. So:
+
+- In a room where the agent had researched FluxNova, with a source behind each
+  finding, but not yet CardioNova, the packet's company, CardioNova's packet
+  read client-ready and "verified", with "CardioNova has 2 evidence card(s): 2
+  verified" and FluxNova's pages listed as its sources.
+- A runway export listing four companies before CardioNova (fifteen uploaded
+  cells, each carrying its file row as evidence) filled the ten cards with
+  other companies' cells: CardioNova's packet read client-ready on those, and
+  its own row was never read.
+- In the seeded "scale" room, CardioNova's count included Pulley's status card.
+
+Now a **verified** card read from another company's row (its `company` cell,
+or uploaded "Company Name" cell, names another company exactly after trimming
+spaces, compared as the claim compares them) is set aside from what the packet says about its
+company: readiness, the coach's cues and the cards they open, and the review
+update's count, questions and sources. Each source in a cell is judged on its
+own.
+
+Every other card counts, as before: the company's own; those naming no company
+(a sheet with no company column, a row whose company cell is blank, the Agent
+wiki card, an upload or provider card for a whole file); and those that need
+review or are manual, wherever they sit. A row naming the company differently,
+such as "CardioNova Inc." on a lender file, may be this company, and setting
+its unconfirmed cash figure aside would turn the packet client-ready. So a
+FluxNova source flagged for review, or a FluxNova figure backed only by the
+agent's search notes, still holds CardioNova's packet in review.
+
+The cards that count are read first, up to the same limit, in room order;
+set-aside cards fill what is left, and the cards keep their order in the room.
+So other companies' verified cells no longer push the company's own out, and
+every card among the room's first ten (nine) that is not set aside is still
+counted. The Agent wiki card is added as before when none of the room's first
+nine cards cites the wiki, and now also when the only ones that do are set
+aside: another company's verified source citing the wiki no longer takes away
+the company's wiki item, which could turn the packet client-ready before.
+Setting cards aside therefore never makes the packet read better than it did.
+With no `company` column anywhere, the packet names no company and nothing
+changes.
+
+Set-aside cards stay in the room's evidence list (the coach panel's Evidence
+tab, Today's Brief's Evidence list, the trace surface's steps) when there is
+room after the cards that count. Those that no longer fit drop out, and the
+trace lens then shows no proof for them, as for any cell past the limit
+before. A cell whose sources split (a FluxNova figure with a verified
+statement and the agent's search notes) can then show only the notes.
+
+When every card is set aside, a manual card stands in, first in the list:
+"CardioNova evidence: No source-backed evidence on CardioNova's rows yet.
+Other companies' verified sources do not count for it." The packet then reads
+one manual item to review, not client-ready; Today's Brief's "Request source
+backup" opens the sheet holding CardioNova's row, where the source has to go;
+and the review update asks which weak evidence can be tied to a source. The
+card names the sheet, not a cell, so the trace lens never shows it as the
+proof behind a cell. In the Evidence tabs (coach panel and trace surface),
+Cmd/Ctrl-clicking the card opens the lens on that sheet, which lists the
+sheet's first four cards: the stand-in, then other companies' set-aside cards
+there. In a room with the Agent wiki, the wiki card, a manual item that
+counts, is already in the list, so no stand-in is added and "Request source
+backup" opens the wiki, as before.
+
+Four earlier drafts were rejected by independent review. The first set aside
+every card on another company's row, verified or not: with CardioNova's own
+summary verified and a "CardioNova Inc." lender row whose cash source needed
+review, the packet read client-ready. The second read the company's own cells
+first, then other cards in room order: with that lender row first and ten
+sources on CardioNova's own row after it, the lender's figure fell past the
+limit and the packet read client-ready again. The third read the cards that
+count first but decided the Agent wiki card on the cards it read: a CardioNova
+finding citing the wiki, read from further down the room, took away the wiki's
+manual item, and the packet read client-ready where it had not. The fourth
+decided the Agent wiki card exactly as before, on the room's first nine cards
+whether or not they count: a FluxNova source citing the wiki among them still
+took away CardioNova's wiki item, so the packet read client-ready because of a
+card it had set aside, and once CardioNova's own cards filled the list that
+card dropped out, leaving no wiki source in the list.
+
+Not changed here:
+
+- The room's evidence list holds at most ten sourced cards (nine beside the
+  Agent wiki), plus the stand-in card when all of them are set aside and the
+  room has no Agent wiki.
+- A card that needs review on another company's row still counts as the
+  packet company's weak item. Because set-aside cards no longer take places in
+  the first ten, such a card further down the room can now count where it did
+  not before; the packet then reads in review.
+- A weak cell past the ten counted cards is still not read, even on the
+  company's own row. A cell the agent flagged for review but gave no evidence
+  is not read either, and a cell still marked running, or carrying an error,
+  reads verified when its source is confident.
+- Evidence that names no company still counts toward a named company's
+  readiness: right for an upload of that company's own financials, wrong for a
+  market note about others; whether "client-ready" should need a source on the
+  company's own rows is an open question.
+- An Excel (.xlsx) upload is stored as a grid of cells (A1, B1, ...) with no
+  company cell, so every cell counts as the room's; only CSV and TSV uploads
+  are matched by a "Company Name" column.
+- The Agent wiki card, which the packet adds itself, still counts as a manual
+  item to review, so the demo room cannot read client-ready unless one of its
+  first nine cards, one that counts, cites the wiki.
+- In the Evidence tabs (coach panel and trace surface) the stand-in shows an
+  "Open source" button that opens CardioNova's sheet, as the Agent wiki card
+  does; in Today's Brief's Evidence list its label is the button. The trace
+  surface's evidence attribution counts it, like "Room evidence", as one
+  human-sourced item.
+- The trace lens still finds a card by cell id alone, so two sheets using the
+  same row ids can show each other's proof.
+- Company names are compared exactly, capitalisation included.
+
+**Commit**: this commit. **Author**: Claude Code session for Homen Shum.
+
+**Evidence**: `tests/bankerCoachPacket.test.ts`, "judges the packet company's
+readiness on its own evidence, setting aside other companies' verified
+sources": a portfolio room where FluxNova is researched (its summary still
+being refreshed) and CardioNova is not (the stand-in card), then CardioNova's
+summary is sourced, then a FluxNova figure with a verified statement and
+search notes, then a FluxNova source flagged for review, then a FluxNova
+figure reported as failed; a room with a market-notes sheet (no company
+column) and a research row whose company cell is blank; a credit-file room with a
+"CardioNova Inc." lender figure whose source is less sure than its cell, and a
+peer's verified source, before eleven sources on CardioNova's own row, two of
+them in one cell; a runway export written with a space after each comma (so
+its "Company Name" cells hold a leading space) listing FluxNova, CardioNova
+Europe, Nova and Pulley before CardioNova, beside a research sheet naming
+CardioNova and on its own; a room with the Agent wiki where FluxNova's one cell
+holds nine verified sources, then a CardioNova finding further down cites the
+wiki (the room's tenth source, in its second cell); a room where CardioNova's
+ninth source, the second in its cell, cites the wiki, after a stored figure
+with no source; a room where a FluxNova source citing the wiki is set aside
+and CardioNova's summary cites its deal memo, then the same with FluxNova's
+source flagged for review; a room with a memo, a
+pipeline sheet whose company cell is blank and a research sheet but no
+evidence, then a peer's source on another sheet; an empty room; and the demo
+room. It fails on the previous code. Of fifty broken versions of the change
+(listed in the commit message), run with a one-off script not kept in the
+repo, forty-eight fail it, including reconstructions of the second, third
+and fourth rejected drafts. The two that pass are computing the weak-evidence
+question from every card, which behaves the same (only verified cards are set
+aside), and matching names regardless of capitalisation, which is not pinned.
+A one-off comparison on 15,000 generated rooms in three profiles (mixed
+evidence; mostly verified; mostly verified with the Agent wiki in most rooms),
+5,613 of them with evidence citing the wiki, found no room where the new packet
+reads client-ready and the previous one did not, none where it shows fewer weak
+items, none where it leaves out the Agent wiki that the previous list showed,
+and no difference in any room where no row names another company. On the same
+rooms the reconstruction of the second draft read better than the previous
+code in 1,243 rooms and that of the third in 60; that of the fourth never did,
+but it left the wiki out of the list in 123 rooms and read client-ready where
+this change does not in 182. Of the six in-memory seeded rooms, five
+render the identical packet before and after; in the scale room CardioNova's
+count no longer includes Pulley's verified status card (10 verified to 9,
+still client-ready), and the talk-track cue no longer lists that card among
+its evidence.
+
 ## 2026-12-05 — Quote runway months only from the packet company's own row, and not when its runway cell marks the figure as a gap
 
 The coach packet's runway cue tells the banker "<company> has N months of

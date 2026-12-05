@@ -704,4 +704,317 @@ describe("banker coach artifact packet", () => {
     expect(buildBankerCoachPacket({ roomTitle: "Export", artifacts: engine.listArtifacts(exportRoom.room.id) }))
       .toMatchObject({ company: "Selected company", claim: "FluxNova closed a $20M Series B." });
   });
+
+  it("judges the packet company's readiness on its own evidence, setting aside other companies' verified sources", () => {
+    // A banker preparing CardioNova's review works in a portfolio room where the agent researches one
+    // company at a time. FluxNova's row is done, with a source behind each finding; CardioNova's is not.
+    const engine = new RoomEngine();
+    const { room, host } = engine.createRoom({ title: "Portfolio diligence", hostName: "Banker" });
+    const banker = { kind: "user" as const, id: host.id, name: "Banker" };
+    const sourced = (value: string, label: string, url: string, status: CellPayload["status"] = "complete"): CellPayload => ({
+      value, status, confidence: 0.87,
+      evidence: [{ id: label, kind: "source", label, url, snippet: value, confidence: 0.88 }],
+    });
+    const researchId = engine.createArtifact({
+      roomId: room.id, kind: "sheet", title: "Company research", by: banker,
+      seed: [
+        { id: "rc_cardionova__company", value: "CardioNova" },
+        { id: "rc_cardionova__summary", value: "CardioNova signed a second hospital system." },
+        { id: "rc_fluxnova__company", value: "FluxNova" },
+        // The agent is still refreshing FluxNova's summary; its source reads verified all the same.
+        { id: "rc_fluxnova__summary", value: sourced("FluxNova automates startup treasury.", "FluxNova product page", "https://fluxnova.example/product", "running") },
+        { id: "rc_fluxnova__funding", value: sourced("Series A, $12M.", "FluxNova funding announcement", "https://fluxnova.example/news") },
+        { id: "rc_fluxnova__cash", value: "" },
+        { id: "rc_fluxnova__runway", value: "" },
+      ],
+    }).id;
+    let edits = 0;
+    const setCell = (elementId: string, value: CellPayload) => engine.applyEdit({
+      roomId: room.id, actor: banker,
+      op: { opId: `evidence-${++edits}`, artifactId: researchId, elementId, kind: "set", value, baseVersion: engine.getArtifact(researchId)!.elements[elementId].version },
+    });
+    const packet = () => buildBankerCoachPacket({ roomTitle: "Portfolio diligence", artifacts: engine.listArtifacts(room.id) });
+    type Packet = ReturnType<typeof buildBankerCoachPacket>;
+    const weakCue = (coach: Packet) => coach.cues.find((cue) => cue.id === "cue_verify_sources")?.body;
+    const cueCards = (coach: Packet, cueId: string) => coach.cues.find((cue) => cue.id === cueId)?.evidenceIds
+      .map((id) => coach.evidenceCards.find((card) => card.id === id)?.targetElementId ?? coach.evidenceCards.find((card) => card.id === id)?.label);
+    const KEEP_REVIEW_ONLY = "Keep the claim review-only until a public source, upload row, or source page backs it.";
+    const WEAK_QUESTION = "Which weak evidence cards can be tied to a source artifact, upload row, or public source?";
+
+    // FluxNova's verified sources stay in the room's evidence list, where the trace lens finds the proof
+    // behind a FluxNova cell, but they say nothing about CardioNova: its packet is not client-ready (it
+    // read verified before), and a manual card says CardioNova has no source-backed evidence on its rows.
+    // That card opens the sheet holding CardioNova's row, where a source has to go ("Request source
+    // backup"); it names no cell, so the trace lens never shows it as the proof behind a cell. It comes
+    // first, so the trace lens, which lists a sheet's first four cards, shows it when opened on it.
+    let coach = packet();
+    expect(coach.company).toBe("CardioNova");
+    expect(coach.evidenceCards.map((card) => `${card.targetElementId ?? card.label} ${card.status}`))
+      .toEqual(["CardioNova evidence manual", "rc_fluxnova__summary verified", "rc_fluxnova__funding verified"]);
+    expect(coach.evidenceCards[0]).toMatchObject({
+      targetArtifactId: researchId,
+      kind: "manual",
+      confidence: 0.2,
+      quote: "No source-backed evidence on CardioNova's rows yet. Other companies' verified sources do not count for it.",
+    });
+    expect(coach.readiness).toEqual({ verified: 0, needsReview: 0, manual: 1, estimated: 0, readyForClientUse: false });
+    expect(weakCue(coach)).toBe(`CardioNova has 1 weak evidence item(s). ${KEEP_REVIEW_ONLY}`);
+    expect(cueCards(coach, "cue_verify_sources")).toEqual(["CardioNova evidence"]);
+    expect(coach.reviewUpdate.bullets).toContain("CardioNova has 1 evidence card(s): 0 verified, 1 requiring review.");
+    expect(coach.reviewUpdate.openQuestions).toContain(WEAK_QUESTION);
+    expect(coach.reviewUpdate.sourceRefs).toEqual(["manual-room-claim"]);
+
+    // The agent researches CardioNova and a press release backs its summary: the packet is
+    // client-ready on that source, which the review update lists alone and the talk track opens.
+    setCell("rc_cardionova__summary", sourced("CardioNova signed a second hospital system.", "CardioNova press release", "https://cardionova.example/press"));
+    coach = packet();
+    expect(coach.evidenceCards.map((card) => card.targetElementId)).toEqual(["rc_cardionova__summary", "rc_fluxnova__summary", "rc_fluxnova__funding"]);
+    expect(coach.readiness).toEqual({ verified: 1, needsReview: 0, manual: 0, estimated: 0, readyForClientUse: true });
+    expect(coach.cues.map((cue) => cue.id)).toEqual(["cue_talk_track"]);
+    expect(cueCards(coach, "cue_talk_track")).toEqual(["rc_cardionova__summary"]);
+    expect(coach.reviewUpdate.bullets).toContain("CardioNova has 1 evidence card(s): 1 verified, 0 requiring review.");
+    expect(coach.reviewUpdate.openQuestions).not.toContain(WEAK_QUESTION);
+    expect(coach.reviewUpdate.sourceRefs).toEqual(["https://cardionova.example/press"]);
+
+    // Only another company's verified card is set aside, one source at a time. FluxNova's cash figure has
+    // a verified statement and the agent's search notes: the statement is set aside, the notes are a
+    // manual item, and like a card that needs review that counts wherever it sits, as before: a row
+    // naming the company differently ("CardioNova Inc.") may be this company, and setting its
+    // unconfirmed figure aside would turn the packet client-ready.
+    setCell("rc_fluxnova__cash", {
+      value: "$9M cash", status: "complete", confidence: 0.87,
+      evidence: [
+        { id: "flux-cash-statement", kind: "source", label: "FluxNova statement", url: "https://fluxnova.example/statement", confidence: 0.88 },
+        { id: "flux-cash-note", kind: "manual", label: "Searched the company site and deck", snippet: "Deck says $9M cash; no statement found." },
+      ],
+    });
+    coach = packet();
+    expect(coach.readiness).toEqual({ verified: 1, needsReview: 0, manual: 1, estimated: 0, readyForClientUse: false });
+    expect(coach.reviewUpdate.bullets).toContain("CardioNova has 2 evidence card(s): 1 verified, 1 requiring review.");
+    expect(coach.cues.find((cue) => cue.id === "cue_verify_sources")?.evidenceIds
+      .map((id) => coach.evidenceCards.find((card) => card.id === id)?.label)).toEqual(["Searched the company site and deck"]);
+
+    // A recheck flags FluxNova's funding source for review: it counts too.
+    setCell("rc_fluxnova__funding", sourced("Series A, $12M.", "FluxNova funding announcement", "https://fluxnova.example/news", "needs_review"));
+    coach = packet();
+    expect(coach.readiness).toEqual({ verified: 1, needsReview: 1, manual: 1, estimated: 0, readyForClientUse: false });
+    expect(weakCue(coach)).toBe(`CardioNova has 2 weak evidence item(s). ${KEEP_REVIEW_ONLY}`);
+    expect(coach.cues.find((cue) => cue.id === "cue_verify_sources")?.evidenceIds
+      .map((id) => coach.evidenceCards.find((card) => card.id === id)?.label))
+      .toEqual(["FluxNova funding announcement", "Searched the company site and deck"]);
+
+    // So does a FluxNova figure the agent reported as failed, even with a confident source.
+    setCell("rc_fluxnova__runway", sourced("7 months", "FluxNova runway model", "https://fluxnova.example/runway", "failed"));
+    coach = packet();
+    expect(coach.readiness).toEqual({ verified: 1, needsReview: 2, manual: 1, estimated: 0, readyForClientUse: false });
+
+    // Evidence that names no company is the room's and counts, as before, verified or not: a market-notes
+    // sheet with no company column, and a research row whose company cell is still blank.
+    const marketRoom = engine.createRoom({ title: "Hospital AI", hostName: "Banker" });
+    const marketBy = { kind: "user" as const, id: marketRoom.host.id, name: "Banker" };
+    engine.createArtifact({ roomId: marketRoom.room.id, kind: "sheet", title: "Market notes", by: marketBy, seed: [
+      { id: "m1__summary", value: sourced("Hospital AI budgets moved to line items.", "Analyst survey", "https://survey.example/2026") },
+    ] });
+    engine.createArtifact({ roomId: marketRoom.room.id, kind: "sheet", title: "Company research", by: marketBy, seed: [
+      { id: "rc_unnamed__company", value: "" },
+      { id: "rc_unnamed__summary", value: sourced("A hospital intake vendor raised a seed round.", "Trade press", "https://trade.example/seed", "needs_review") },
+      { id: "rc_cardionova__company", value: "CardioNova" },
+      { id: "rc_cardionova__summary", value: sourced("CardioNova signed a second hospital system.", "CardioNova press release", "https://cardionova.example/press") },
+    ] });
+    const market = buildBankerCoachPacket({ roomTitle: "Hospital AI", artifacts: engine.listArtifacts(marketRoom.room.id) });
+    expect(market.company).toBe("CardioNova");
+    expect(market.readiness).toEqual({ verified: 2, needsReview: 1, manual: 0, estimated: 0, readyForClientUse: false });
+    expect(weakCue(market)).toBe(`CardioNova has 1 weak evidence item(s). ${KEEP_REVIEW_ONLY}`);
+
+    // The cards that count are read first, in room order. A lender file names the company differently
+    // ("CardioNova Inc.") and its cash figure needs review (its one source is less sure than the cell);
+    // a peer's verified source follows; then a filings sheet holds eleven sources on CardioNova's own
+    // row, more than the limit of ten cards, the ninth figure with two of them. The lender's figure was
+    // among the room's first ten cards and still counts, so the packet stays in review; the peer's
+    // source, which says nothing about CardioNova, gives way to CardioNova's own, and the list stops at
+    // ten cards inside the two-source cell. Reading CardioNova's own cells first would have pushed the
+    // lender's figure out and made the packet client-ready.
+    const lenderRoom = engine.createRoom({ title: "Credit file", hostName: "Banker" });
+    const lenderBy = { kind: "user" as const, id: lenderRoom.host.id, name: "Banker" };
+    engine.createArtifact({ roomId: lenderRoom.room.id, kind: "sheet", title: "Company research", by: lenderBy, seed: [
+      { id: "rc_cardionova__company", value: "CardioNova" },
+      { id: "rc_cardionova__summary", value: "CardioNova signed a second hospital system." },
+    ] });
+    engine.createArtifact({ roomId: lenderRoom.room.id, kind: "sheet", title: "Lender file", by: lenderBy, seed: [
+      { id: "l1__company", value: "CardioNova Inc." },
+      { id: "l1__cash", value: { value: "$1.5M cash", status: "complete", confidence: 0.87, evidence: [{ id: "lender", kind: "source", label: "Lender statement", url: "https://lender.example/statement", confidence: 0.6 }] } },
+      { id: "p1__company", value: "FluxNova" },
+      { id: "p1__cash", value: sourced("$9M cash", "FluxNova statement", "https://fluxnova.example/statement") },
+    ] });
+    const filings = Array.from({ length: 10 }, (_, i) => `f1__item_${i + 1}`);
+    const filed = (i: number): CellPayload => {
+      const cell = sourced(`Filed figure ${i + 1}`, `CardioNova filing ${i + 1}`, `https://cardionova.example/filing-${i + 1}`);
+      return i !== 8 ? cell : { ...cell, evidence: [...cell.evidence!, { id: "registry", kind: "source", label: "Registry copy", url: "https://registry.example/cardionova", confidence: 0.88 }] };
+    };
+    engine.createArtifact({ roomId: lenderRoom.room.id, kind: "sheet", title: "Filings", by: lenderBy, seed: [
+      { id: "f1__company", value: "CardioNova" },
+      ...filings.map((id, i) => ({ id, value: filed(i) })),
+    ] });
+    const lender = buildBankerCoachPacket({ roomTitle: "Credit file", artifacts: engine.listArtifacts(lenderRoom.room.id) });
+    expect(lender.evidenceCards.map((card) => card.targetElementId)).toEqual(["l1__cash", ...filings.slice(0, 9)]);
+    expect(lender.readiness).toEqual({ verified: 9, needsReview: 1, manual: 0, estimated: 0, readyForClientUse: false });
+    expect(weakCue(lender)).toBe(`CardioNova has 1 weak evidence item(s). ${KEEP_REVIEW_ONLY}`);
+    expect(cueCards(lender, "cue_verify_sources")).toEqual(["l1__cash"]);
+
+    // A runway export uploaded beside a research sheet naming CardioNova lists FluxNova, CardioNova
+    // Europe, Nova and Pulley before CardioNova, under a "Company Name" header that is not the first
+    // column (so each name is stored with the leading space the CSV has). Every uploaded cell carries its
+    // file row as evidence: fifteen cells against a limit of ten cards, which other companies' rows
+    // filled before, leaving CardioNova's out. Its own three cells count and are read first; other
+    // companies' verified cells fill what is left. Names are compared exactly after trimming, so
+    // CardioNova Europe and Nova are other companies.
+    const exportRoom = engine.createRoom({ title: "Runway export", hostName: "Banker" });
+    const exportBy = { kind: "user" as const, id: exportRoom.host.id, name: "Banker" };
+    engine.createArtifact({ roomId: exportRoom.room.id, kind: "sheet", title: "Company research", by: exportBy, seed: [
+      { id: "rc_cardionova__company", value: "CardioNova" },
+      { id: "rc_cardionova__summary", value: "CardioNova signed a second hospital system." },
+    ] });
+    const runwayExport = parseDelimited("Runway, Company Name, Status\n7 months, FluxNova, on track\n5 months, CardioNova Europe, on track\n9 months, Nova, on track\n16 months, Pulley, on track\n15 months, CardioNova, on track", ",");
+    const exported = spreadsheetArtifactFromRows({ fileName: "runway-export.csv", mimeType: "text/csv", size: 140, rows: runwayExport });
+    expect(exported.seed.find((cell) => cell.id === "u5__company_name")?.value).toMatchObject({ value: " CardioNova" });
+    engine.createArtifact({ roomId: exportRoom.room.id, kind: exported.kind, title: exported.title, by: exportBy, seed: exported.seed });
+    const fromExport = buildBankerCoachPacket({ roomTitle: "Runway export", artifacts: engine.listArtifacts(exportRoom.room.id) });
+    expect(fromExport.evidenceCards.map((card) => card.targetElementId)).toEqual([
+      "u1__runway", "u1__company_name", "u1__status", "u2__runway", "u2__company_name", "u2__status", "u3__runway",
+      "u5__runway", "u5__company_name", "u5__status",
+    ]);
+    expect(fromExport.readiness).toEqual({ verified: 3, needsReview: 0, manual: 0, estimated: 0, readyForClientUse: true });
+    expect(fromExport.reviewUpdate.bullets).toContain("CardioNova has 3 evidence card(s): 3 verified, 0 requiring review.");
+    expect(fromExport.reviewUpdate.sourceRefs).toEqual(["runway-export.csv", "runway-export.csv", "runway-export.csv"]);
+
+    // With no `company` column anywhere the packet names no company: the first ten cards count, as before.
+    const unnamedRoom = engine.createRoom({ title: "Runway only", hostName: "Banker" });
+    engine.createArtifact({ roomId: unnamedRoom.room.id, kind: exported.kind, title: exported.title, by: { kind: "user", id: unnamedRoom.host.id, name: "Banker" }, seed: exported.seed });
+    const unnamed = buildBankerCoachPacket({ roomTitle: "Runway only", artifacts: engine.listArtifacts(unnamedRoom.room.id) });
+    expect(unnamed.company).toBe("Selected company");
+    expect(unnamed.evidenceCards.map((card) => card.targetElementId).at(-1)).toBe("u4__runway");
+    expect(unnamed.readiness).toEqual({ verified: 10, needsReview: 0, manual: 0, estimated: 0, readyForClientUse: true });
+
+    // In a room with the Agent wiki, the wiki card names no company and counts, as a manual item to
+    // review, as before; so when every sourced card is another company's, no stand-in card is added.
+    // Here FluxNova's profile cell carries nine verified sources.
+    const wikiRoom = engine.createRoom({ title: "Wiki room", hostName: "Banker" });
+    const wikiBy = { kind: "user" as const, id: wikiRoom.host.id, name: "Banker" };
+    const wikiNote = (roomId: string, by: typeof wikiBy) => engine.createArtifact({ roomId, kind: "note", title: "Agent wiki", by, seed: [{ id: "doc", value: "Portfolio notes kept by the agent." }] }).id;
+    const wikiId = wikiNote(wikiRoom.room.id, wikiBy);
+    const fluxFacts = Array.from({ length: 9 }, (_, i) => `FluxNova source ${i + 1}`);
+    const cites = (value: string, label: string, sourceArtifactId: string): CellPayload => ({
+      value, status: "complete", confidence: 0.87, evidence: [{ id: label, kind: "source", label, sourceArtifactId, confidence: 0.88 }],
+    });
+    engine.createArtifact({ roomId: wikiRoom.room.id, kind: "sheet", title: "Company research", by: wikiBy, seed: [
+      { id: "rc_cardionova__company", value: "CardioNova" },
+      { id: "rc_fluxnova__company", value: "FluxNova" },
+      { id: "rc_fluxnova__profile", value: { value: "FluxNova automates startup treasury.", status: "complete", confidence: 0.87, evidence: fluxFacts.map((label, i) => ({ id: label, kind: "source", label, url: `https://fluxnova.example/${i + 1}`, confidence: 0.88 })) } },
+    ] });
+    const wikiPacket = () => buildBankerCoachPacket({ roomTitle: "Wiki room", artifacts: engine.listArtifacts(wikiRoom.room.id) });
+    let wiki = wikiPacket();
+    expect(wiki.evidenceCards.map((card) => `${card.label} ${card.status}`)).toEqual([...fluxFacts.map((label) => `${label} verified`), "Agent wiki manual"]);
+    expect(wiki.readiness).toEqual({ verified: 0, needsReview: 0, manual: 1, estimated: 0, readyForClientUse: false });
+
+    // A CardioNova finding further down the room cites the wiki: it is the room's tenth source, though in
+    // only its second cell with sources. The wiki card was added because none of the room's first nine
+    // sources cites the wiki, and it still is: a citation read from further down must not take away the
+    // manual item the packet had.
+    engine.createArtifact({ roomId: wikiRoom.room.id, kind: "sheet", title: "Filings", by: wikiBy, seed: [
+      { id: "f1__company", value: "CardioNova" },
+      { id: "f1__summary", value: cites("CardioNova signed a second hospital system.", "Agent wiki note", wikiId) },
+    ] });
+    wiki = wikiPacket();
+    expect(wiki.evidenceCards.map((card) => `${card.label} ${card.status}`))
+      .toEqual([...fluxFacts.slice(0, 8).map((label) => `${label} verified`), "Agent wiki note verified", "Agent wiki manual"]);
+    expect(wiki.readiness).toEqual({ verified: 1, needsReview: 0, manual: 1, estimated: 0, readyForClientUse: false });
+
+    // When one of the room's first nine sources is CardioNova's own and cites the wiki, the wiki card is
+    // left out, as before: here the ninth, the second source of the eighth fact. A stored figure with no
+    // source, read before them, takes no place among the nine.
+    const citedRoom = engine.createRoom({ title: "Cited wiki", hostName: "Banker" });
+    const citedBy = { kind: "user" as const, id: citedRoom.host.id, name: "Banker" };
+    const citedWikiId = wikiNote(citedRoom.room.id, citedBy);
+    const cardioFacts = Array.from({ length: 8 }, (_, i) => `CardioNova source ${i + 1}`);
+    const fact = (i: number): CellPayload => {
+      const cell = sourced(`CardioNova fact ${i + 1}.`, cardioFacts[i], `https://cardionova.example/${i + 1}`);
+      return i !== 7 ? cell : { ...cell, evidence: [...cell.evidence!, ...cites("", "Agent wiki note", citedWikiId).evidence!] };
+    };
+    engine.createArtifact({ roomId: citedRoom.room.id, kind: "sheet", title: "Company research", by: citedBy, seed: [
+      { id: "rc_cardionova__company", value: "CardioNova" },
+      { id: "rc_cardionova__stage", value: { value: "Series A", status: "complete", confidence: 0.9 } },
+      ...cardioFacts.map((_, i) => ({ id: `rc_cardionova__fact_${i + 1}`, value: fact(i) })),
+    ] });
+    const cited = buildBankerCoachPacket({ roomTitle: "Cited wiki", artifacts: engine.listArtifacts(citedRoom.room.id) });
+    expect(cited.evidenceCards.map((card) => `${card.label} ${card.status}`)).toEqual([...cardioFacts.map((label) => `${label} verified`), "Agent wiki note verified"]);
+    expect(cited.readiness).toEqual({ verified: 9, needsReview: 0, manual: 0, estimated: 0, readyForClientUse: true });
+
+    // Another company's verified source citing the wiki among the first nine is set aside, and no longer
+    // takes the wiki card away from CardioNova (it did before, and the packet read client-ready): the
+    // packet reads as it would without FluxNova's row. A source citing another note in the room, here
+    // CardioNova's deal memo, is not a citation of the wiki. Once FluxNova's source is flagged for review it
+    // counts, like any weak card, and takes the wiki card's place as before.
+    const peerWiki = (fluxStatus: CellPayload["status"]) => {
+      const peerRoom = engine.createRoom({ title: "Peer wiki", hostName: "Banker" });
+      const peerBy = { kind: "user" as const, id: peerRoom.host.id, name: "Banker" };
+      const peerWikiId = wikiNote(peerRoom.room.id, peerBy);
+      const peerMemoId = engine.createArtifact({ roomId: peerRoom.room.id, kind: "note", title: "Deal memo", by: peerBy, seed: [{ id: "doc", value: "CardioNova first look." }] }).id;
+      engine.createArtifact({ roomId: peerRoom.room.id, kind: "sheet", title: "Company research", by: peerBy, seed: [
+        { id: "rc_cardionova__company", value: "CardioNova" },
+        { id: "rc_cardionova__summary", value: cites("CardioNova signed a second hospital system.", "Deal memo excerpt", peerMemoId) },
+        { id: "rc_fluxnova__company", value: "FluxNova" },
+        { id: "rc_fluxnova__summary", value: { ...cites("FluxNova automates startup treasury.", "Agent wiki note on FluxNova", peerWikiId), status: fluxStatus } },
+      ] });
+      return buildBankerCoachPacket({ roomTitle: "Peer wiki", artifacts: engine.listArtifacts(peerRoom.room.id) });
+    };
+    let peer = peerWiki("complete");
+    expect(peer.evidenceCards.map((card) => `${card.label} ${card.status}`))
+      .toEqual(["Deal memo excerpt verified", "Agent wiki note on FluxNova verified", "Agent wiki manual"]);
+    expect(peer.readiness).toEqual({ verified: 1, needsReview: 0, manual: 1, estimated: 0, readyForClientUse: false });
+    peer = peerWiki("needs_review");
+    expect(peer.evidenceCards.map((card) => `${card.label} ${card.status}`))
+      .toEqual(["Deal memo excerpt verified", "Agent wiki note on FluxNova needs_review"]);
+    expect(peer.readiness).toEqual({ verified: 1, needsReview: 1, manual: 0, estimated: 0, readyForClientUse: false });
+
+    // A room with no evidence yet: its artifacts' manual cards stand in and count, as before, with no
+    // "CardioNova evidence" card, since no other company is there. Once a peer's verified source lands
+    // on another sheet, the stand-in appears and opens the sheet holding CardioNova's row, not the
+    // pipeline sheet before it, whose company cell is still blank.
+    const memoRoom = engine.createRoom({ title: "Deal memo", hostName: "Banker" });
+    const memoBy = { kind: "user" as const, id: memoRoom.host.id, name: "Banker" };
+    engine.createArtifact({ roomId: memoRoom.room.id, kind: "note", title: "Deal memo", by: memoBy, seed: [{ id: "doc", value: "CardioNova first look." }] });
+    engine.createArtifact({ roomId: memoRoom.room.id, kind: "sheet", title: "Pipeline", by: memoBy, seed: [
+      { id: "p1__company", value: "" },
+      { id: "p1__stage", value: "Sourcing" },
+    ] });
+    const memoResearchId = engine.createArtifact({ roomId: memoRoom.room.id, kind: "sheet", title: "Company research", by: memoBy, seed: [
+      { id: "rc_cardionova__company", value: "CardioNova" },
+      { id: "rc_cardionova__summary", value: "CardioNova signed a second hospital system." },
+    ] }).id;
+    const memoPacket = () => buildBankerCoachPacket({ roomTitle: "Deal memo", artifacts: engine.listArtifacts(memoRoom.room.id) });
+    let memo = memoPacket();
+    expect(memo.evidenceCards.map((card) => `${card.label} ${card.status}`)).toEqual(["Deal memo manual", "Pipeline manual", "Company research manual"]);
+    expect(memo.readiness).toEqual({ verified: 0, needsReview: 0, manual: 3, estimated: 0, readyForClientUse: false });
+    expect(memo.reviewUpdate.bullets).toContain("CardioNova has 3 evidence card(s): 0 verified, 3 requiring review.");
+    engine.createArtifact({ roomId: memoRoom.room.id, kind: "sheet", title: "Peer comps", by: memoBy, seed: [
+      { id: "rc_fluxnova__company", value: "FluxNova" },
+      { id: "rc_fluxnova__summary", value: sourced("FluxNova automates startup treasury.", "FluxNova product page", "https://fluxnova.example/product") },
+    ] });
+    memo = memoPacket();
+    expect(memo.evidenceCards.map((card) => `${card.label} ${card.status}`)).toEqual(["CardioNova evidence manual", "FluxNova product page verified"]);
+    expect(memo.evidenceCards[0]?.targetArtifactId).toBe(memoResearchId);
+
+    // An empty room still reads one manual item to review.
+    const empty = buildBankerCoachPacket({ roomTitle: "Empty", artifacts: [] });
+    expect(empty.evidenceCards.map((card) => card.label)).toEqual(["Room evidence"]);
+    expect(empty.readiness).toEqual({ verified: 0, needsReview: 0, manual: 1, estimated: 0, readyForClientUse: false });
+    expect(empty.reviewUpdate.bullets).toContain("Selected company has 1 evidence card(s): 0 verified, 1 requiring review.");
+
+    // The demo room reads as before: CardioNova's nine sources are its own, and the room's Agent wiki
+    // card, which names no company, still counts as a manual item to review.
+    const demo = coachRoom().packet();
+    expect(demo.evidenceCards.at(-1)).toMatchObject({ label: "Agent wiki", status: "manual" });
+    expect(demo.readiness).toEqual({ verified: 9, needsReview: 0, manual: 1, estimated: 0, readyForClientUse: false });
+    expect(weakCue(demo)).toBe(`CardioNova has 1 weak evidence item(s). ${KEEP_REVIEW_ONLY}`);
+  });
 });
