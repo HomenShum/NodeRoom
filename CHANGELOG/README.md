@@ -9,6 +9,7 @@ entries have not been invented or backfilled.
 
 ## Components
 
+- [Banker coach packet](components/BankerCoachPacket.md)
 - [Notebook capture](components/NotebookDigestWorkbench.md)
 - [Passive reference inbox](components/PassiveReferenceInbox.md)
 - [Room shell](components/RoomShell.md)

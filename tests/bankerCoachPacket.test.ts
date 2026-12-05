@@ -1,8 +1,43 @@
 import { describe, expect, it } from "vitest";
+import { parseDelimited, spreadsheetArtifactFromRows } from "../src/app/spreadsheetParser";
 import { buildDemoRoom } from "../src/engine/demoRoom";
 import { RoomEngine } from "../src/engine/roomEngine";
 import type { CellPayload } from "../src/engine/types";
+import { InMemoryRoomTools } from "../src/nodeagent/skills/integration/noderoomAdapter";
+import { PRODUCTION_ROOM_TOOLS } from "../src/nodeagent/skills/spreadsheet/cellMutator";
 import { buildBankerCoachPacket } from "../src/ui/bankerCoachPacket";
+
+// The demo diligence room, with cell writes going through the same managed write tools the
+// room agent uses in production, so cells hold exactly the shapes those tools store.
+function coachRoom() {
+  const engine = new RoomEngine();
+  const demo = buildDemoRoom(engine);
+  const runwayId = engine.listArtifacts(demo.roomId).find((artifact) => artifact.title === "Runway / milestones")!.id;
+  const rt = new InMemoryRoomTools(engine, demo.roomId, demo.researchId, demo.agents.room, demo.sessions.room);
+  const write = async (toolName: string, args: Record<string, unknown>) => {
+    const tool = PRODUCTION_ROOM_TOOLS.find((candidate) => candidate.name === toolName)!;
+    expect(await tool.execute(tool.schema.parse(args), rt)).toMatchObject({ ok: true });
+  };
+  const packet = () => buildBankerCoachPacket({
+    roomTitle: "JPM Startup Diligence",
+    artifacts: engine.listArtifacts(demo.roomId),
+    traces: engine.listTraces(demo.roomId),
+  });
+  return { engine, demo, runwayId, write, packet };
+}
+
+// A stored cell that leaked into display text appears as escaped JSON once serialized. Checked on
+// the text this packet derives from cells; the review update's "Material changes" copies trace
+// summaries, which the in-memory engine (unlike Convex) still writes as cell JSON.
+const LEAKED_CELL_JSON = /\\"value\\"\s*:/;
+const cellDerivedText = (packet: ReturnType<typeof buildBankerCoachPacket>) => JSON.stringify({
+  company: packet.company,
+  claim: packet.claim,
+  cues: packet.cues,
+  runwayMilestones: packet.runwayMilestones,
+  subject: packet.reviewUpdate.subject,
+});
+const searchNote = (snippet: string) => [{ kind: "manual", label: "Searched the company site and deck", snippet }];
 
 describe("banker coach artifact packet", () => {
   it("derives reviewable coach artifacts from live room state", () => {
@@ -76,5 +111,424 @@ describe("banker coach artifact packet", () => {
       "linkedin",
       "crm",
     ]);
+  });
+
+  it("shows runway cells the agent formatted or could not source as figures and gaps, not as cell JSON", async () => {
+    const { engine, runwayId, write, packet } = coachRoom();
+    // A banker preparing CardioNova's review has the agent fill the runway sheet from the deck.
+    // The deck states cash of $1.5M, so the agent records it and formats it as currency.
+    await write("write_locked_cell", {
+      elementId: "rw_cardionova__cash", artifactId: runwayId, value: 1500000, numFmt: "$#,##0", reason: "cash from deck p.12",
+    });
+    // The deck gives no monthly burn, so the agent reports a gap rather than inventing a figure.
+    await write("write_locked_cell_result", {
+      elementId: "rw_cardionova__burn", artifactId: runwayId, value: null, status: "gap",
+      error: "Deck p.12 states cash but no monthly burn.", evidence: searchNote("No burn figure stated."), reason: "burn not sourced",
+    });
+    // The banker asks for CardioNova's milestones to be highlighted for the review.
+    await write("write_locked_cell", {
+      elementId: "rw_cardionova__milestones", artifactId: runwayId, fontColor: "C00000", reason: "highlight for review",
+    });
+
+    const cells = engine.getArtifact(runwayId)!.elements;
+    expect(cells["rw_cardionova__cash"].value).toEqual({ value: 1500000, numFmt: "$#,##0" });
+    expect(cells["rw_cardionova__burn"].value).toMatchObject({ value: null, status: "gap" });
+    expect(cells["rw_cardionova__milestones"].value).toMatchObject({
+      value: "HIPAA/security review; hospital reference checks; pricing proof",
+      fontColor: expect.stringMatching(/C00000$/i),
+    });
+
+    const coach = packet();
+    const cardionova = coach.runwayMilestones.find((row) => row.id === "rw_cardionova");
+    // Cash shows as the bare number, as the sheet grid shows it (number formats apply on Excel export).
+    // Burn shows "Unknown"; the gap's reason is not shown (a known limitation listed in the CHANGELOG).
+    // The row is a gap because its seeded runway text says so ("Gap: needs sourced cash and burn").
+    expect(cardionova).toMatchObject({ company: "CardioNova", cash: "1500000", burn: "Unknown", status: "gap" });
+    expect(cardionova?.milestones).toEqual(["HIPAA/security review", "hospital reference checks", "pricing proof"]);
+    expect(cellDerivedText(coach)).not.toMatch(LEAKED_CELL_JSON);
+  });
+
+  it("keeps a runway row off verified, with its follow-up question, when the agent reported its runway or status as not complete", async () => {
+    const { engine, demo, runwayId, write, packet } = coachRoom();
+    const RUNWAY_QUESTION = "Which companies have sourced cash balance, burn, and milestone timing?";
+    const row = (id: string) => packet().runwayMilestones.find((candidate) => candidate.id === id);
+    const asked = () => packet().reviewUpdate.openQuestions.includes(RUNWAY_QUESTION);
+    const stored = (elementId: string) => engine.getArtifact(runwayId)!.elements[elementId].value;
+    let edits = 0;
+    const setCell = (actor: typeof demo.me, elementId: string, value: CellPayload | string) => engine.applyEdit({
+      roomId: demo.roomId, actor,
+      op: { opId: `runway-edit-${++edits}`, artifactId: runwayId, elementId, kind: "set", value, baseVersion: engine.getArtifact(runwayId)!.elements[elementId].version },
+    });
+    // The banker types a confirmed figure into the grid: a plain edit, with no reported status.
+    const bankerTypes = (elementId: string, value: string) => setCell(demo.me, elementId, value);
+    // The agent reports a cell through the result write tool: `note` is what it searched, and
+    // `error`, when given, is why it has no value (the tool's field for that).
+    const report = (elementId: string, value: string | null, status: string, note: string, error?: string) => write("write_locked_cell_result", {
+      elementId, artifactId: runwayId, value, status, ...(error ? { error } : {}), evidence: searchNote(note), reason: `${elementId} ${status}`,
+    });
+
+    // CardioNova's seeded runway reads "Gap: needs sourced cash and burn"; an agent check starting
+    // on the status cell does not hide that gap.
+    await report("rw_cardionova__status", null, "running", "Checking the deck.");
+    expect(row("rw_cardionova")).toMatchObject({ status: "gap" });
+
+    // The banker types both runways and marks both rows on track: nothing is open.
+    bankerTypes("rw_pulley__runway", "12.0 months");
+    bankerTypes("rw_pulley__status", "on track");
+    bankerTypes("rw_cardionova__runway", "14.0 months");
+    bankerTypes("rw_cardionova__status", "on track");
+    expect(stored("rw_pulley__status")).toBe("on track");
+    expect(row("rw_pulley")).toMatchObject({ runway: "12.0 months", status: "verified" });
+    expect(row("rw_cardionova")).toMatchObject({ runway: "14.0 months", status: "verified" });
+    expect(asked()).toBe(false);
+
+    // The agent re-checks Pulley's status and cannot produce it, saying why: the row is a gap,
+    // whichever status the report carries.
+    for (const [status, error] of [
+      ["gap", "Cash figure has no source."],
+      ["failed", "Filing search timed out."],
+      ["empty", "Burn is not stated anywhere."],
+      ["needs_review", "Only an old deck states cash."],
+    ]) {
+      await report("rw_pulley__status", null, status, "Searched filings and the deck.", error);
+      expect(stored("rw_pulley__status")).toMatchObject({ value: null, status, error });
+      expect(row("rw_pulley"), status).toMatchObject({ runway: "12.0 months", status: "gap" });
+      expect(asked(), status).toBe(true);
+    }
+    // A gap report that keeps a value is still a gap, and so is a check that failed without saying why.
+    await report("rw_pulley__status", "on track", "gap", "Searched filings.", "The cash figure is from 2024.");
+    expect(row("rw_pulley")).toMatchObject({ status: "gap" });
+    await report("rw_pulley__status", null, "failed", "Filing search timed out.");
+    expect(row("rw_pulley")).toMatchObject({ status: "gap" });
+    // A reason with a blank value is a gap, and so is a plain cell write that stores only the
+    // missing value and why (no status).
+    await report("rw_pulley__status", "", "empty", "Searched filings.", "Burn is not stated anywhere.");
+    expect(row("rw_pulley")).toMatchObject({ status: "gap" });
+    await write("write_locked_cell", {
+      elementId: "rw_pulley__status", artifactId: runwayId, value: { value: null, error: "Cash not sourced." }, reason: "status unsourced",
+    });
+    expect(stored("rw_pulley__status")).toEqual({ value: null, error: "Cash not sourced." });
+    expect(row("rw_pulley")).toMatchObject({ status: "gap" });
+    expect(asked()).toBe(true);
+    // The check is still running, produced no status (with no reason given), or produced one that
+    // needs review, or keeps a value with a caveat: not verified, and still asked about. (The
+    // previous code read some of these as gaps only because their notes happened to say "needs" or
+    // "unknown".)
+    for (const [value, status, note, error] of [
+      [null, "running", "Filing search in progress.", undefined],
+      [null, "needs_review", "Cash taken from an old deck.", undefined],
+      [null, "empty", "Burn unknown; needs a filing.", undefined],
+      ["running", "running", "Filing search in progress.", undefined],
+      ["on track", "needs_review", "Searched the deck.", "Cash taken from an old deck."],
+    ] as const) {
+      await report("rw_pulley__status", value, status, note, error);
+      expect(row("rw_pulley"), `${value} ${status}`).toMatchObject({ runway: "12.0 months", status: "needs_review" });
+      expect(asked(), `${value} ${status}`).toBe(true);
+    }
+    await write("write_locked_cell", {
+      elementId: "rw_pulley__status", artifactId: runwayId, value: { value: "on track", error: "Partner sign-off pending." }, reason: "status caveat",
+    });
+    expect(row("rw_pulley")).toMatchObject({ status: "needs_review" });
+    expect(asked()).toBe(true);
+    // An empty error string gives no reason: a running check with no value still needs review.
+    await write("write_locked_cell", {
+      elementId: "rw_pulley__status", artifactId: runwayId, value: { value: null, status: "running", error: "" }, reason: "status running",
+    });
+    expect(row("rw_pulley")).toMatchObject({ status: "needs_review" });
+    expect(asked()).toBe(true);
+    // Reported complete with only the agent's notes, the status is stored as the word needs_review,
+    // which reads as a gap from its text ("needs"), as the same word typed by hand does.
+    await report("rw_pulley__status", "complete", "complete", "Checked the deck.");
+    expect(stored("rw_pulley__status")).toMatchObject({ value: "needs_review", status: "needs_review" });
+    expect(row("rw_pulley")).toMatchObject({ status: "gap" });
+    expect(asked()).toBe(true);
+
+    // A status the banker types is read from its text, as before (so "Reviewed" reads needs review, a
+    // known limitation listed in the CHANGELOG), and does not raise the sourcing question, which
+    // follows gaps and figures the agent could not confirm.
+    bankerTypes("rw_pulley__status", "Reviewed by partner");
+    expect(row("rw_pulley")).toMatchObject({ status: "needs_review" });
+    expect(asked()).toBe(false);
+    bankerTypes("rw_pulley__status", "on track");
+    expect(row("rw_pulley")).toMatchObject({ status: "verified" });
+
+    // An empty report whose value is an empty string reads like a blank cell, as an uploaded blank
+    // cell does and as before: with a clean runway, verified. Only a report with no value at all
+    // needs review. An empty error string gives no reason.
+    await report("rw_pulley__status", "", "empty", "Checked the deck.");
+    expect(row("rw_pulley")).toMatchObject({ status: "verified" });
+    expect(asked()).toBe(false);
+    await write("write_locked_cell", {
+      elementId: "rw_pulley__status", artifactId: runwayId, value: { value: "on track", error: "" }, reason: "status",
+    });
+    expect(row("rw_pulley")).toMatchObject({ status: "verified" });
+    expect(asked()).toBe(false);
+
+    // A gap reported on the cash cell shows as unknown cash. As before, cash and burn do not change
+    // the row status or raise the question (a known limitation listed in the CHANGELOG).
+    await report("rw_pulley__cash", null, "gap", "Searched filings.", "No cash figure in filings.");
+    expect(row("rw_pulley")).toMatchObject({ cash: "Unknown", status: "verified" });
+    expect(asked()).toBe(false);
+
+    // The banker clears Pulley's runway and the agent highlights the empty cell (a style-only write):
+    // no figure, so a gap, where the previous code read the cell's JSON as a verified runway.
+    bankerTypes("rw_pulley__runway", "");
+    await write("write_locked_cell", { elementId: "rw_pulley__runway", artifactId: runwayId, fontColor: "C00000", reason: "missing runway" });
+    expect(stored("rw_pulley__runway")).toMatchObject({ value: "", fontColor: "FFC00000" });
+    expect(row("rw_pulley")).toMatchObject({ runway: "Gap: runway not computed", status: "gap" });
+    expect(asked()).toBe(true);
+
+    // The agent writes Pulley's runway as a gap reason with no source; the tool records it as
+    // needs_review, and the gap in its text still shows.
+    await write("write_locked_cell_result", {
+      elementId: "rw_pulley__runway", artifactId: runwayId, value: "Gap: burn not stated in deck",
+      evidence: searchNote("Deck states cash only."), reason: "runway gap",
+    });
+    expect(stored("rw_pulley__runway")).toMatchObject({ value: "Gap: burn not stated in deck", status: "needs_review" });
+    expect(row("rw_pulley")).toMatchObject({ status: "gap" });
+    bankerTypes("rw_pulley__runway", "12.0 months");
+    expect(row("rw_pulley")).toMatchObject({ status: "verified" });
+    expect(asked()).toBe(false);
+
+    // The agent reports CardioNova on track, complete, with only its own notes as evidence; the
+    // write tool keeps the value but records the status as needs_review.
+    await report("rw_cardionova__status", "on track", "complete", "Checked the deck.");
+    expect(stored("rw_cardionova__status")).toMatchObject({ value: "on track", status: "needs_review" });
+    expect(row("rw_cardionova")).toMatchObject({ runway: "14.0 months", status: "needs_review" });
+    expect(asked()).toBe(true);
+    // Convex drops undefined fields, so the same report stored there has no error key; it reads the same.
+    const convexShape = JSON.parse(JSON.stringify(stored("rw_cardionova__status")));
+    expect("error" in convexShape).toBe(false);
+    setCell(demo.agents.room, "rw_cardionova__status", convexShape);
+    expect(row("rw_cardionova")).toMatchObject({ status: "needs_review" });
+    expect(asked()).toBe(true);
+
+    // The banker confirms the status (the grid saves an edit only when the text changes); the agent
+    // then recomputes the runway itself. While that runs the runway cell holds no figure (a gap),
+    // and with only cash and burn behind it (no verified source) the tool records the new figure as
+    // needs_review.
+    bankerTypes("rw_cardionova__status", "on track (banker confirmed)");
+    expect(row("rw_cardionova")).toMatchObject({ status: "verified" });
+    await report("rw_cardionova__runway", null, "running", "Recomputing from cash and burn.");
+    expect(row("rw_cardionova")).toMatchObject({ runway: "Gap: runway not computed", status: "gap" });
+    expect(asked()).toBe(true);
+    await write("write_locked_cell_result", {
+      elementId: "rw_cardionova__runway", artifactId: runwayId, value: "14.0 months", status: "complete",
+      evidence: [{ kind: "computed", label: "Cash / monthly burn", snippet: "1.5M / 107k" }], reason: "runway",
+    });
+    expect(stored("rw_cardionova__runway")).toMatchObject({ value: "14.0 months", status: "needs_review" });
+    expect(row("rw_cardionova")).toMatchObject({ runway: "14.0 months", status: "needs_review" });
+    expect(asked()).toBe(true);
+
+    // Stored complete with upload evidence: a stand-in for a write whose source the tool verified
+    // (the in-memory tools have no receipt to verify against). A figure reads verified, but a
+    // complete report whose text admits a gap is still a gap.
+    const deck = [{ id: "deck-p12", kind: "upload" as const, label: "CardioNova deck p.12", snippet: "Cash $1.5M; no burn stated." }];
+    setCell(demo.agents.room, "rw_cardionova__runway", { value: "Unknown - deck states cash but no burn", status: "complete", evidence: deck });
+    expect(row("rw_cardionova")).toMatchObject({ status: "gap" });
+    expect(asked()).toBe(true);
+    setCell(demo.agents.room, "rw_cardionova__runway", { value: "14.0 months", status: "complete", evidence: deck });
+    expect(row("rw_cardionova")).toMatchObject({ runway: "14.0 months", status: "verified" });
+    expect(asked()).toBe(false);
+
+    // The agent flags the runway figure itself and keeps it: gap or failed on the runway cell makes
+    // the row a gap.
+    for (const status of ["gap", "failed"]) {
+      await report("rw_cardionova__runway", "14.0 months", status, "Rechecked the deck.", "Burn taken from a 2024 deck.");
+      expect(row("rw_cardionova"), status).toMatchObject({ runway: "14.0 months", status: "gap" });
+      expect(asked(), status).toBe(true);
+    }
+
+    // "review" in the runway text is not a status: only the status cell's text is read for it.
+    bankerTypes("rw_cardionova__runway", "14.0 months (partner reviewed)");
+    expect(row("rw_cardionova")).toMatchObject({ status: "verified" });
+    expect(asked()).toBe(false);
+  });
+
+  it("reads an uploaded runway sheet from its text, as before", () => {
+    // A banker uploads a runway CSV. The parser stamps every parsed cell complete and every blank
+    // cell empty, which says nothing about whether a figure is sourced.
+    const engine = new RoomEngine();
+    const { room, host } = engine.createRoom({ title: "Portfolio runway", hostName: "Banker" });
+    const upload = spreadsheetArtifactFromRows({
+      fileName: "portfolio-runway.csv", mimeType: "text/csv", size: 96,
+      rows: [["company", "runway", "status"], ["CardioNova", "Unknown", "needs source"], ["Pulley", "16 months", "on track"], ["FluxNova", "20 months", ""]],
+    });
+    engine.createArtifact({ roomId: room.id, kind: upload.kind, title: upload.title, by: { kind: "user", id: host.id, name: "Banker" }, seed: upload.seed });
+    expect(upload.seed.find((cell) => cell.id === "u1__status")?.value).toMatchObject({ value: "needs source", status: "complete" });
+    expect(upload.seed.find((cell) => cell.id === "u3__status")?.value).toMatchObject({ status: "empty" });
+
+    const coach = buildBankerCoachPacket({ roomTitle: "Portfolio runway", artifacts: engine.listArtifacts(room.id) });
+    expect(coach.runwayMilestones.map((row) => `${row.company} ${row.runway} ${row.status}`))
+      .toEqual(["CardioNova Unknown gap", "Pulley 16 months verified", "FluxNova 20 months verified"]);
+    expect(coach.reviewUpdate.openQuestions).toContain("Which companies have sourced cash balance, burn, and milestone timing?");
+  });
+
+  it("keeps the claim on the packet's company when the agent reports its findings as gaps", async () => {
+    const { demo, write, packet } = coachRoom();
+    // On a refresh the agent finds a new signal for CardioNova but can no longer support the
+    // summary (the product page moved), so it reports the summary as a gap, as its prompt says to.
+    await write("write_locked_cell_result", {
+      elementId: "rc_cardionova__recent_signal", artifactId: demo.researchId,
+      value: "Second hospital pilot announced in November.", status: "complete",
+      evidence: [{ kind: "source", label: "CardioNova newsroom", url: "https://cardionova.com/news/pilot", snippet: "Second hospital pilot." }],
+      reason: "refresh recent signal",
+    });
+    // While the summary stands, it is the claim (summary, then recent signal, then milestones).
+    expect(packet().claim).toMatch(/^CardioNova has sourced product/);
+    await write("write_locked_cell_result", {
+      elementId: "rc_cardionova__summary", artifactId: demo.researchId, value: null, status: "gap",
+      error: "Product page moved; no current source.", evidence: searchNote("Product page returns 404."), reason: "summary unsupported",
+    });
+
+    let coach = packet();
+    expect(coach.company).toBe("CardioNova");
+    // Not the gap cell as JSON, and not FluxNova's summary (the next row that has one).
+    expect(coach.claim).toBe("Second hospital pilot announced in November.");
+    expect(coach.cues.find((cue) => cue.id === "cue_talk_track")?.body)
+      .toContain("CardioNova: Second hospital pilot announced in November.");
+
+    // The signal is withdrawn too: the claim falls back to CardioNova's own runway milestones.
+    await write("write_locked_cell_result", {
+      elementId: "rc_cardionova__recent_signal", artifactId: demo.researchId, value: null, status: "gap",
+      error: "Newsroom post was retracted.", evidence: searchNote("Pilot post removed."), reason: "signal withdrawn",
+    });
+    coach = packet();
+    expect(coach.company).toBe("CardioNova");
+    expect(coach.claim).toBe("HIPAA/security review; hospital reference checks; pricing proof");
+    expect(cellDerivedText(coach)).not.toMatch(LEAKED_CELL_JSON);
+  });
+
+  it("does not take a named company's claim from free-text notes or from rows that name no company", () => {
+    // A banker's room: a call note on FluxNova, a market-notes sheet with no company column, and a
+    // research sheet where the agent reported CardioNova's summary as a gap (stored as the result
+    // write tool stores it).
+    const engine = new RoomEngine();
+    const { room, host } = engine.createRoom({ title: "Pipeline review", hostName: "Banker" });
+    const by = { kind: "user" as const, id: host.id, name: "Banker" };
+    engine.createArtifact({ roomId: room.id, kind: "note", title: "FluxNova call", by, seed: [
+      { id: "doc", value: "<p>FluxNova call: closed a $20M Series B; burn is $1.1M per month.</p>" },
+    ] });
+    engine.createArtifact({ roomId: room.id, kind: "sheet", title: "Market notes", by, seed: [
+      { id: "m1__summary", value: "FluxNova closed a $20M Series B; burn is $1.1M per month." },
+    ] });
+    engine.createArtifact({ roomId: room.id, kind: "sheet", title: "Company research", by, seed: [
+      { id: "r1__company", value: "CardioNova" },
+      { id: "r1__summary", value: { value: null, status: "gap", error: "Product page moved.", evidence: [{ id: "n1", kind: "manual", label: "Searched the site" }] } },
+      { id: "r2__company", value: "FluxNova" },
+      { id: "r2__summary", value: "FluxNova automates startup treasury." },
+    ] });
+    const coach = () => buildBankerCoachPacket({ roomTitle: "Pipeline review", artifacts: engine.listArtifacts(room.id) });
+    const PLACEHOLDER = "Diligence packet pending source verification, runway assumptions, and review handoff.";
+
+    // No CardioNova finding: the placeholder, not FluxNova's call note or market-notes row.
+    expect(coach()).toMatchObject({ company: "CardioNova", claim: PLACEHOLDER });
+
+    // A note that names CardioNova still is not its claim: a note can name several companies, or
+    // one in passing, so nothing ties its text to this company.
+    engine.createArtifact({ roomId: room.id, kind: "note", title: "Portfolio sync", by, seed: [
+      { id: "doc", value: "<p>Portfolio sync: FluxNova is raising again; CardioNova and Pulley owe updates by Friday.</p>" },
+    ] });
+    expect(coach().claim).toBe(PLACEHOLDER);
+
+    // The same holds when the company appears only in a runway sheet with no findings at all.
+    const runwayOnly = engine.createRoom({ title: "Runway check", hostName: "Banker" });
+    const runwayBy = { kind: "user" as const, id: runwayOnly.host.id, name: "Banker" };
+    engine.createArtifact({ roomId: runwayOnly.room.id, kind: "sheet", title: "Runway / milestones", by: runwayBy, seed: [
+      { id: "rw1__company", value: "CardioNova" },
+      { id: "rw1__runway", value: "14.0 months" },
+    ] });
+    engine.createArtifact({ roomId: runwayOnly.room.id, kind: "note", title: "FluxNova call", by: runwayBy, seed: [
+      { id: "doc", value: "<p>FluxNova call: closed a $20M Series B; burn is $1.1M per month.</p>" },
+    ] });
+    expect(buildBankerCoachPacket({ roomTitle: "Runway check", artifacts: engine.listArtifacts(runwayOnly.room.id) }))
+      .toMatchObject({ company: "CardioNova", claim: PLACEHOLDER });
+  });
+
+  it("finds the packet company's own rows wherever they sit in the room", () => {
+    // A banker's room: a research sheet naming CardioNova (its company cell highlighted, stored as
+    // { value, fontColor }) with its summary reported as a gap, and a runway sheet that lists
+    // FluxNova, Nova and CardioNova Europe (names that contain, or sit inside, "CardioNova") before
+    // CardioNova.
+    const engine = new RoomEngine();
+    const { room, host } = engine.createRoom({ title: "Pipeline review", hostName: "Banker" });
+    const by = { kind: "user" as const, id: host.id, name: "Banker" };
+    engine.createArtifact({ roomId: room.id, kind: "sheet", title: "Company research", by, seed: [
+      // The first row's name could not be read, and the agent reported it as a gap: it names no company.
+      { id: "r0__company", value: { value: null, status: "gap", error: "Name unreadable in the scan.", evidence: [{ id: "n0", kind: "manual", label: "Read the scan" }] } },
+      { id: "r1__company", value: { value: "CardioNova", fontColor: "FFC00000" } },
+      { id: "r1__summary", value: { value: null, status: "gap", error: "Product page moved.", evidence: [{ id: "n1", kind: "manual", label: "Searched the site" }] } },
+    ] });
+    engine.createArtifact({ roomId: room.id, kind: "sheet", title: "Runway / milestones", by, seed: [
+      { id: "rw1__company", value: "FluxNova" },
+      { id: "rw1__milestones", value: "Series C close; treasury launch" },
+      { id: "rw3__company", value: "Nova" },
+      { id: "rw3__milestones", value: "Seed close; first pilot" },
+      { id: "rw4__company", value: "CardioNova Europe" },
+      { id: "rw4__milestones", value: "CE marking; first EU hospital" },
+      { id: "rw2__company", value: "CardioNova" },
+      { id: "rw2__milestones", value: "HIPAA/security review; hospital reference checks" },
+    ] });
+    const coach = () => buildBankerCoachPacket({ roomTitle: "Pipeline review", artifacts: engine.listArtifacts(room.id) });
+    expect(coach()).toMatchObject({ company: "CardioNova", claim: "HIPAA/security review; hospital reference checks" });
+
+    // The banker uploads a research export whose header reads "Company Name", written with a space
+    // after each comma (the parser keeps it; names are compared after trimming).
+    const csv = "Summary, Company Name\nFluxNova closed a $20M Series B., FluxNova\nCardioNova signed a second hospital system., CardioNova";
+    const upload = spreadsheetArtifactFromRows({ fileName: "research-export.csv", mimeType: "text/csv", size: csv.length, rows: parseDelimited(csv, ",") });
+    expect(upload.seed.map((cell) => cell.id)).toContain("u2__company_name");
+    engine.createArtifact({ roomId: room.id, kind: upload.kind, title: upload.title, by, seed: upload.seed });
+    expect(coach()).toMatchObject({ company: "CardioNova", claim: "CardioNova signed a second hospital system." });
+
+    // In a room holding only such an export with a "Company" column, the packet's company is that
+    // column's first name, trimmed, and its claim is found.
+    const spaced = engine.createRoom({ title: "Upload review", hostName: "Banker" });
+    const companyCsv = "Summary, Company\nCardioNova signed a second hospital system., CardioNova\nFluxNova closed a $20M Series B., FluxNova";
+    const companyUpload = spreadsheetArtifactFromRows({ fileName: "companies.csv", mimeType: "text/csv", size: companyCsv.length, rows: parseDelimited(companyCsv, ",") });
+    engine.createArtifact({
+      roomId: spaced.room.id, kind: companyUpload.kind, title: companyUpload.title, by: { kind: "user", id: spaced.host.id, name: "Banker" }, seed: companyUpload.seed,
+    });
+    expect(buildBankerCoachPacket({ roomTitle: "Upload review", artifacts: engine.listArtifacts(spaced.room.id) }))
+      .toMatchObject({ company: "CardioNova", claim: "CardioNova signed a second hospital system." });
+  });
+
+  it("still leads with the room's first finding when no sheet names a company", () => {
+    // An analyst's own room holds only a findings sheet with no company column (its summary cell
+    // highlighted).
+    const engine = new RoomEngine();
+    const { room, host } = engine.createRoom({ title: "Sector scan", hostName: "Analyst" });
+    engine.createArtifact({
+      roomId: room.id, kind: "sheet", title: "Findings", by: { kind: "user", id: host.id, name: "Analyst" },
+      seed: [
+        { id: "f1__summary", value: { value: "Hospital AI budgets moved from pilots to line items in 2026.", fontColor: "FFC00000" } },
+        { id: "f1__source", value: "Analyst survey" },
+      ],
+    });
+
+    const coach = buildBankerCoachPacket({ roomTitle: "Sector scan", artifacts: engine.listArtifacts(room.id) });
+    expect(coach.company).toBe("Selected company");
+    expect(coach.claim).toBe("Hospital AI budgets moved from pilots to line items in 2026.");
+
+    // A room holding only a call note leads with the note.
+    const notes = engine.createRoom({ title: "Call notes", hostName: "Analyst" });
+    engine.createArtifact({
+      roomId: notes.room.id, kind: "note", title: "Call", by: { kind: "user", id: notes.host.id, name: "Analyst" },
+      seed: [{ id: "doc", value: "<p>Two hospital CIOs said AI intake budgets are now recurring.</p>" }],
+    });
+    expect(buildBankerCoachPacket({ roomTitle: "Call notes", artifacts: engine.listArtifacts(notes.room.id) }).claim)
+      .toBe("Two hospital CIOs said AI intake budgets are now recurring.");
+
+    // A room holding only an uploaded export with a "Company Name" header names no packet company
+    // (only a `company` column does) and leads with its first finding.
+    const exportRoom = engine.createRoom({ title: "Export", hostName: "Analyst" });
+    const upload = spreadsheetArtifactFromRows({
+      fileName: "research-export.csv", mimeType: "text/csv", size: 120,
+      rows: [["Company Name", "Summary"], ["FluxNova", "FluxNova closed a $20M Series B."], ["CardioNova", "CardioNova signed a second hospital system."]],
+    });
+    engine.createArtifact({
+      roomId: exportRoom.room.id, kind: upload.kind, title: upload.title, by: { kind: "user", id: exportRoom.host.id, name: "Analyst" }, seed: upload.seed,
+    });
+    expect(buildBankerCoachPacket({ roomTitle: "Export", artifacts: engine.listArtifacts(exportRoom.room.id) }))
+      .toMatchObject({ company: "Selected company", claim: "FluxNova closed a $20M Series B." });
   });
 });
