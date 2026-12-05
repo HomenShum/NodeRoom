@@ -25,6 +25,7 @@ import {
   sealCellEvidence,
 } from "../src/nodeagent/core/evidenceReceipt";
 import { PRODUCTION_ROOM_TOOLS } from "../src/nodeagent/skills/spreadsheet/cellMutator";
+import type { RoomTools } from "../src/nodeagent/core/types";
 
 const now = Date.parse("2026-07-28T12:00:00.000Z");
 const agent: Actor = { kind: "agent", id: "agent-room", name: "Room NodeAgent", scope: "public" };
@@ -118,6 +119,40 @@ function researchArtifact(args: {
     },
   };
 }
+
+// Stores cells exactly as the production write tools leave them (unlike Convex, it keeps keys set to undefined).
+// As in the Convex room, a cell that does not exist yet reads as null and a write inserts it.
+function recordingRoom() {
+  const stored = new Map<string, unknown>();
+  const rt = {
+    snapshot: async () => ({ artifactId: "research-sheet", version: 7, kind: "sheet", rows: [] }),
+    awareness: async () => ({ activeLocks: [], agents: [], recentTrace: [], autoAllow: true }),
+    readRange: async (elementIds: string[]) => elementIds.map((id) => ({ id, value: stored.get(id) ?? null, version: 7, locked: null })),
+    proposeLock: async (elementIds: string[]) => ({ ok: true as const, lockId: `lock:${elementIds.join(",")}` }),
+    editCell: async (elementId: string, value: unknown, baseVersion: number) => {
+      stored.set(elementId, value);
+      return { ok: true as const, version: baseVersion + 1 };
+    },
+    releaseLock: async () => ({ ok: true, merged: [] }),
+    say: async () => undefined,
+  } as unknown as RoomTools;
+  const write = async (toolName: string, args: Record<string, unknown>) => {
+    const tool = PRODUCTION_ROOM_TOOLS.find((candidate) => candidate.name === toolName)!;
+    expect(await tool.execute(tool.schema.parse(args), rt)).toMatchObject({ ok: true });
+  };
+  return { stored, write };
+}
+
+function researchSheetWith(cells: Iterable<[string, unknown]>): Artifact {
+  const artifact = researchArtifact({ status: "complete" });
+  for (const [elementId, value] of cells) {
+    artifact.elements[elementId] = { id: elementId, version: 8, value, updatedAt: now, updatedBy: agent };
+    if (!artifact.order.includes(elementId)) artifact.order.push(elementId);
+  }
+  return artifact;
+}
+
+const searchNote = [{ kind: "manual", label: "Searched the company site and press coverage", snippet: "No announcement found." }];
 
 function initialQueuedRun(plan: ResearchPlanV1): AnalysisTaskRunV1 {
   const task = plan.tasks[2];
@@ -619,6 +654,206 @@ describe("Investigation Mode contracts", () => {
     expect(summary?.sourceRefIds).toHaveLength(1);
     expect(pack.coverage.needsReviewClaims).toBe(1);
     expect(pack.packDigest).toBeTruthy();
+  });
+
+  it("reads reported research gaps and formatted blank cells as blank: gaps stay claims to review, none become JSON text or a company", async () => {
+    const { stored, write } = recordingRoom();
+    // The research agent finds no public funding source and says so instead of guessing.
+    await write("write_locked_cell_result", {
+      elementId: "row-1__funding",
+      value: null,
+      status: "gap",
+      error: "No public funding source found.",
+      evidence: searchNote,
+      baseVersion: 7,
+    });
+    // It reports the recent signal the same way, but colours the cell and sends no value at all. (This room keeps the
+    // undefined value key; Convex drops it, so in production that cell still reads as JSON text, left for a separate change.)
+    await write("write_locked_cell_result", {
+      elementId: "row-1__recent_signal",
+      status: "gap",
+      error: "No recent news found.",
+      fontColor: "FFFF0000",
+      evidence: searchNote,
+      baseVersion: 7,
+    });
+    // At the analyst's request, the agent highlights the headcount cell, which this room has not created yet,
+    // and pre-formats the next company row.
+    await write("write_locked_cell", { elementId: "row-1__headcount", fontColor: "FFFF0000" });
+    await write("write_locked_cell", { elementId: "row-2__company", fontColor: "FF0070C0" });
+    // A row only pre-marked as pending holds no research yet.
+    await write("write_locked_cell", { elementId: "row-4__status", value: "pending" });
+    expect(stored.get("row-1__funding")).toMatchObject({ value: null, status: "gap" });
+    expect(stored.get("row-1__recent_signal")).toMatchObject({ status: "gap", fontColor: "FFFF0000" });
+    expect(stored.get("row-1__recent_signal")).toHaveProperty("value", undefined);
+    expect(stored.get("row-1__headcount")).toEqual({ value: null, fontColor: "FFFF0000" });
+
+    const workspace = buildInvestigationWorkspaceV1({ roomId: "room-1", artifacts: [researchSheetWith(stored)], traces: [], now });
+
+    expect(workspace.dataset?.rows.map((row) => row.rowId)).toEqual(["row-1"]);
+    const row = workspace.dataset!.rows[0];
+    expect(row).toMatchObject({
+      entityLabel: "CardioNova",
+      fields: { funding: null, headcount: null, recent_signal: undefined },
+      fieldStatuses: { funding: "gap", recent_signal: "gap" },
+    });
+    expect(row.sourceRefs).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: "manual", label: "Searched the company site and press coverage" }),
+    ]));
+    expect(workspace.validation.valid).toBe(true);
+    // Each reported gap stays in the pack as a blank claim to review, so the report cannot read as fully supported.
+    expect(workspace.researchPack?.claims.map(({ field, value, status }) => ({ field, value, status }))).toEqual([
+      { field: "summary", value: "Remote cardiac monitoring platform.", status: "supported" },
+      { field: "funding", value: "", status: "needs_review" },
+      { field: "recent_signal", value: "", status: "needs_review" },
+    ]);
+    expect(workspace.summary.needsReviewCount).toBe(2);
+    const questions = workspace.teachingCase?.openQuestions ?? [];
+    expect(questions).toEqual(expect.arrayContaining([
+      "What evidence resolves funding for CardioNova?",
+      "What evidence resolves headcount for CardioNova?",
+      "What evidence resolves recent signal for CardioNova?",
+    ]));
+    expect(questions.filter((question) => question.startsWith("What source supports"))).toEqual([]);
+    // The teaching case shows each reported gap as a blank card held for review.
+    expect(workspace.teachingCase?.evidenceCards.map((card) => `${card.label}=${card.value}:${card.status}`)).toEqual([
+      "summary=Remote cardiac monitoring platform.:supported",
+      "funding=:needs_review",
+      "recent signal=:needs_review",
+    ]);
+
+    // A formatted blank company cell next to real data is a row without a company, not a company named after the cell.
+    await write("write_locked_cell", { elementId: "row-3__company", fontColor: "FF0070C0" });
+    await write("write_locked_cell", { elementId: "row-3__summary", value: "Stealth-stage cardiac device maker." });
+    const withUnnamedRow = buildInvestigationWorkspaceV1({ roomId: "room-1", artifacts: [researchSheetWith(stored)], traces: [], now });
+    expect(withUnnamedRow.validation.issues).toContainEqual(expect.objectContaining({
+      code: "analysis_dataset_entity_missing",
+      message: expect.stringContaining("row-3"),
+    }));
+  });
+
+  it("keeps every unresolved research outcome on review and does not let blank claims move the teaching case's anchor", async () => {
+    const { stored, write } = recordingRoom();
+    // CardioNova: the agent records a funding figure without a verified source (stored as needs_review),
+    // its recent-signal search fails, and the headcount is cleared.
+    await write("write_locked_cell_result", { elementId: "row-1__funding", value: "$900M Series F", status: "complete", evidence: searchNote, baseVersion: 7 });
+    await write("write_locked_cell_result", { elementId: "row-1__recent_signal", value: null, status: "failed", error: "Search timed out.", evidence: searchNote, baseVersion: 7 });
+    await write("write_locked_cell", { elementId: "row-1__headcount", value: "", baseVersion: 7 });
+    // Beta Labs: one sourced summary, and three fields the agent could not support, each reported a different way.
+    stored.set("row-2__summary", payload("Lab automation software.", "https://beta.example/about"));
+    await write("write_locked_cell", { elementId: "row-2__company", value: "Beta Labs" });
+    await write("write_locked_cell_result", { elementId: "row-2__funding", value: "", status: "gap", evidence: searchNote });
+    await write("write_locked_cell_result", { elementId: "row-2__headcount", value: null, status: "complete", evidence: searchNote });
+    await write("write_locked_cell_result", { elementId: "row-2__recent_signal", value: null, status: "failed", error: "Search timed out.", evidence: searchNote });
+    expect(stored.get("row-1__funding")).toMatchObject({ value: "$900M Series F", status: "needs_review" });
+    expect(stored.get("row-2__headcount")).toMatchObject({ value: null, status: "needs_review" });
+
+    const workspace = buildInvestigationWorkspaceV1({ roomId: "room-1", artifacts: [researchSheetWith(stored)], traces: [], now });
+
+    expect(workspace.researchPack?.claims.map(({ entityLabel, field, value, status }) => ({ entityLabel, field, value, status }))).toEqual([
+      { entityLabel: "CardioNova", field: "summary", value: "Remote cardiac monitoring platform.", status: "supported" },
+      { entityLabel: "CardioNova", field: "funding", value: "$900M Series F", status: "needs_review" },
+      { entityLabel: "CardioNova", field: "recent_signal", value: "", status: "needs_review" },
+      { entityLabel: "Beta Labs", field: "summary", value: "Lab automation software.", status: "supported" },
+      { entityLabel: "Beta Labs", field: "funding", value: "", status: "needs_review" },
+      { entityLabel: "Beta Labs", field: "headcount", value: "", status: "needs_review" },
+      { entityLabel: "Beta Labs", field: "recent_signal", value: "", status: "needs_review" },
+    ]);
+    expect(workspace.summary.needsReviewCount).toBe(5);
+    // Beta Labs has more claims, but three of them are blank, so the case stays on CardioNova (two values against one).
+    // It asks for evidence (not a source) for the cleared and failed fields, and for a source for the unsupported figure.
+    expect(workspace.teachingCase?.title).toBe("CardioNova: evidence-bound diligence case");
+    expect(workspace.teachingCase?.openQuestions).toEqual([
+      "What evidence resolves headcount for CardioNova?",
+      "What evidence resolves recent signal for CardioNova?",
+      "What source supports funding for CardioNova?",
+    ]);
+
+    // A row with no company whose only content is a reported gap, even outside the research fields, is still flagged,
+    // not silently dropped.
+    await write("write_locked_cell_result", { elementId: "row-3__website", value: null, status: "gap", evidence: searchNote });
+    const withUnnamedRow = buildInvestigationWorkspaceV1({ roomId: "room-1", artifacts: [researchSheetWith(stored)], traces: [], now });
+    expect(withUnnamedRow.validation.issues).toContainEqual(expect.objectContaining({
+      code: "analysis_dataset_entity_missing",
+      message: expect.stringContaining("row-3"),
+    }));
+  });
+
+  it("treats a reported blank backed by a verified source as researched, keeps one without a source open, and never counts a blank result as a finding", () => {
+    const sourcedGap = {
+      value: null,
+      status: "gap",
+      error: "No funding round announced.",
+      evidence: payload("Newsroom lists no funding announcements.", "https://cardionova.example/news").evidence,
+    };
+    const researched = buildInvestigationWorkspaceV1({
+      roomId: "room-1",
+      artifacts: [researchSheetWith([["row-1__funding", sourcedGap]])],
+      traces: [],
+      now,
+    });
+    expect(researched.state).toBe("complete");
+    expect(researched.researchPack?.claims.find((claim) => claim.field === "funding")).toMatchObject({ value: "", status: "needs_review" });
+    // A failed search or a needs_review blank with the same verified source counts the same way.
+    for (const status of ["failed", "needs_review"]) {
+      const reported = buildInvestigationWorkspaceV1({
+        roomId: "room-1",
+        artifacts: [researchSheetWith([["row-1__funding", { ...sourcedGap, status }]])],
+        traces: [],
+        now,
+      });
+      expect(reported.state).toBe("complete");
+    }
+
+    // Once that source ages, the plan refreshes it instead of starting the research over.
+    const aged = buildInvestigationWorkspaceV1({
+      roomId: "room-1",
+      artifacts: [researchSheetWith([["row-1__funding", {
+        ...sourcedGap,
+        evidence: payload("Newsroom lists no funding announcements.", "https://cardionova.example/news", now - 100 * 3_600_000).evidence,
+      }]])],
+      traces: [],
+      now,
+    });
+    expect(aged.plan?.framePlan.childFrames.map((frame) => `${frame.facet}:${frame.cachePolicy}`)).toEqual(["funding:stale_use_cache_and_refresh"]);
+
+    // A result marked complete with a verified source but no value, or a blank cell marked empty or stale, is not a finding.
+    const blankResults = buildInvestigationWorkspaceV1({
+      roomId: "room-1",
+      artifacts: [researchSheetWith([
+        ["row-1__funding", { value: null, status: "complete", evidence: sourcedGap.evidence }],
+        ["row-1__headcount", { value: null, status: "empty" }],
+        ["row-1__recent_signal", { value: null, status: "stale" }],
+      ])],
+      traces: [],
+      now,
+    });
+    expect(blankResults.state).toBe("ready");
+    expect(blankResults.plan?.framePlan.childFrames.map((frame) => `${frame.facet}:${frame.cachePolicy}`)).toEqual([
+      "funding:missing_research_now",
+      "headcount:missing_research_now",
+      "recent_signal:missing_research_now",
+    ]);
+    expect(blankResults.researchPack?.claims.map((claim) => claim.field)).toEqual(["summary"]);
+
+    const open = buildInvestigationWorkspaceV1({
+      roomId: "room-1",
+      artifacts: [researchSheetWith([
+        ["row-1__funding", { value: null, status: "gap", evidence: searchNote }],
+        // Research still running on a field is not a claim yet.
+        ["row-1__headcount", { value: null, status: "running" }],
+      ])],
+      traces: [],
+      now,
+    });
+    expect(open.state).toBe("ready");
+    expect(open.taskRuns.find((run) => run.phase === "execute")?.status).toBe("queued");
+    expect(open.researchPack?.claims.map((claim) => claim.field)).toEqual(["summary", "funding", "recent_signal"]);
+    // Both blank fields are asked as evidence to find, not as values needing a source.
+    expect(open.teachingCase?.openQuestions).toEqual([
+      "What evidence resolves funding for CardioNova?",
+      "What evidence resolves headcount for CardioNova?",
+    ]);
   });
 
   it("keeps fresh citations out of supported coverage when the analyst cell is needs_review or stale", () => {
