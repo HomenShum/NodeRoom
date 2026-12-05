@@ -1153,10 +1153,11 @@ class SpreadsheetBenchWorkbookRoomTools implements RoomTools {
     const cell = target.sheet.getCell(target.address);
     const originalState = workbookCellSemanticState(cell);
     const currentVersion = this.version(target.sheet.name, target.address, cell);
-    if (kind === "create" && currentVersion !== 0) {
-      return { ok: false, conflict: true, expected: baseVersion, actual: currentVersion };
-    }
-    if (baseVersion !== currentVersion) {
+    // Same rule and answer as the room engine adapter: a create is refused as a duplicate when the cell
+    // already holds a value, and an empty cell needs no version check because there is nothing to overwrite.
+    if (kind === "create") {
+      if (cell.value !== null) return { ok: false, error: "duplicate" };
+    } else if (baseVersion !== currentVersion) {
       return { ok: false, conflict: true, expected: baseVersion, actual: currentVersion };
     }
 
