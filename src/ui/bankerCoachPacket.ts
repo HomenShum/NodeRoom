@@ -75,22 +75,23 @@ export function buildBankerCoachPacket(input: {
   artifacts: Artifact[];
   traces?: TraceEvent[];
 }): BankerCoachPacket {
-  const firstCompanyName = firstCompany(input.artifacts);
+  const companyCell = firstCompanyCell(input.artifacts);
+  const firstCompanyName = companyCell?.company;
   const company = firstCompanyName ?? "Selected company";
   const claim = firstClaim(input.artifacts, firstCompanyName) ?? "Diligence packet pending source verification, runway assumptions, and review handoff.";
   const { rows: runwayMilestones, agentUnconfirmed, runwayMonths } = buildRunwayMilestones(input.artifacts, firstCompanyName);
-  const evidenceCards = buildCoachEvidenceCards(input.artifacts);
-  const readiness = summarizeReadiness(evidenceCards);
+  const { cards: evidenceCards, companyCards } = buildCoachEvidenceCards(input.artifacts, companyCell);
+  const readiness = summarizeReadiness(companyCards);
   const cues = generateBankerCoachCues({
     company,
     claim,
-    evidenceCards,
+    evidenceCards: companyCards,
     runwayMonths,
     status: readiness.readyForClientUse ? "verified" : "needs_review",
   });
   const materialChanges = materialChangesFor({
     company,
-    evidenceCards,
+    evidenceCards: companyCards,
     runwayMilestones,
     traces: input.traces ?? [],
   });
@@ -98,13 +99,13 @@ export function buildBankerCoachPacket(input: {
     roomTitle: input.roomTitle,
     company,
     materialChanges,
-    openQuestions: openQuestionsFor(evidenceCards, runwayMilestones, agentUnconfirmed),
+    openQuestions: openQuestionsFor(companyCards, runwayMilestones, agentUnconfirmed),
     nextActions: [
       "Reviewer accepts or rejects weak evidence cards.",
       "Runway assumptions are updated only from sourced cash and burn inputs.",
       "Downstream drafts remain draft-only until approval.",
     ],
-    sourceRefs: evidenceCards.slice(0, 6).map((card) => card.sourceRef),
+    sourceRefs: companyCards.slice(0, 6).map((card) => card.sourceRef),
   });
   const downstreamDrafts = DOWNSTREAM_DRAFTS.map((draft) => ({
     ...draft,
@@ -126,43 +127,95 @@ export function buildBankerCoachPacket(input: {
   };
 }
 
-function buildCoachEvidenceCards(artifacts: Artifact[]): EvidenceCardArtifact[] {
+// The room's evidence cards (`cards`, shown in the evidence lists and searched by the trace lens) and the
+// ones the packet's statements about its company rest on (`companyCards`: readiness, the coach's cues,
+// the review update). A verified card read from another company's row (its `company` or uploaded
+// "Company Name" cell names another company) says nothing about this company and is set aside. Every
+// other card counts, as before: the company's own, those naming no company, and those that need review
+// wherever they sit, since a row naming the company differently ("CardioNova Inc.") may be this company
+// and setting its unconfirmed figure aside would turn the packet client-ready. The cards that count are
+// picked first under the card limit, in room order, so set-aside cards cannot push them out, and every
+// card among the room's first ten (nine beside the Agent wiki) that counts is still counted; set-aside
+// cards fill what is left. The cards keep their order in the room. When every card is set aside, a
+// manual card on the company's sheet saying it has no source-backed evidence stands in first, as the
+// fallback cards do in a room with no evidence; with the Agent wiki, the wiki card counts and no stand-in
+// is needed.
+function buildCoachEvidenceCards(
+  artifacts: Artifact[],
+  companyCell: CompanyCell | undefined,
+): { cards: EvidenceCardArtifact[]; companyCards: EvidenceCardArtifact[] } {
+  type Sourced = { seq: number; artifact: Artifact; elementId: string; payload: CellPayload; evidence: CellEvidence; counts: boolean };
+  const packetCompany = companyCell?.company;
   const inputs: EvidenceCardInput[] = [];
   const targets: Array<Pick<EvidenceCardArtifact, "targetArtifactId" | "targetElementId" | "sourceUrl" | "sourceArtifactId" | "sourceLocator">> = [];
+  const counted: boolean[] = [];
   const roomContext = artifacts.find((artifact) => artifact.title === "Agent wiki" && artifact.order.length > 0);
   const sourcedCardLimit = roomContext ? 9 : 10;
 
-  for (const artifact of artifacts) {
+  const counting: Sourced[] = [];
+  const setAside: Sourced[] = [];
+  let seq = 0;
+  let read = 0;
+  let firstCardsCiteWiki = false;
+  scan: for (const artifact of artifacts) {
     for (const elementId of artifact.order) {
-      const element = artifact.elements[elementId];
-      const payload = cellPayload(element?.value);
+      const payload = cellPayload(artifact.elements[elementId]?.value);
       if (!payload?.evidence?.length) continue;
+      const rowCompany = companyOf(artifact, elementId.split("__")[0]);
+      const otherCompany = Boolean(packetCompany && rowCompany && rowCompany !== packetCompany);
       for (const evidence of payload.evidence) {
-        inputs.push(evidenceCardInputFor(artifact, elementId, payload, evidence));
-        targets.push({
-          targetArtifactId: artifact.id,
-          targetElementId: elementId,
-          sourceUrl: evidence.url,
-          sourceArtifactId: evidence.sourceArtifactId,
-          sourceLocator: (evidence.sheetName || evidence.page != null || evidence.row != null || evidence.column)
-            ? { sheetName: evidence.sheetName, page: evidence.page, row: evidence.row, column: evidence.column }
-            : undefined,
-        });
-        if (inputs.length >= sourcedCardLimit) break;
+        const counts = !(otherCompany && statusFromPayload(payload, evidence) === "verified");
+        if (read++ < sourcedCardLimit && counts && roomContext && evidence.sourceArtifactId === roomContext.id) firstCardsCiteWiki = true;
+        const bucket = counts ? counting : setAside;
+        if (bucket.length < sourcedCardLimit) bucket.push({ seq: seq++, artifact, elementId, payload, evidence, counts });
       }
-      if (inputs.length >= sourcedCardLimit) break;
+      if (counting.length >= sourcedCardLimit) break scan;
     }
-    if (inputs.length >= sourcedCardLimit) break;
+  }
+  const sourced = [...counting, ...setAside.slice(0, sourcedCardLimit - counting.length)].sort((a, b) => a.seq - b.seq);
+  for (const { artifact, elementId, payload, evidence, counts } of sourced) {
+    const input = evidenceCardInputFor(artifact, elementId, payload, evidence);
+    inputs.push(input);
+    targets.push({
+      targetArtifactId: artifact.id,
+      targetElementId: elementId,
+      sourceUrl: evidence.url,
+      sourceArtifactId: evidence.sourceArtifactId,
+      sourceLocator: (evidence.sheetName || evidence.page != null || evidence.row != null || evidence.column)
+        ? { sheetName: evidence.sheetName, page: evidence.page, row: evidence.row, column: evidence.column }
+        : undefined,
+    });
+    counted.push(counts);
   }
 
   // Keep one room-native source in an otherwise URL-only evidence carousel so
-  // reviewers can inspect working context beside the primary artifact.
-  if (inputs.length > 0 && roomContext && !targets.some((target) => target.sourceArtifactId === roomContext.id)) {
+  // reviewers can inspect working context beside the primary artifact. It is added as before when none
+  // of the room's first nine cards cites the wiki, and also when the only ones that do are set aside:
+  // neither a set-aside card nor a card citing the wiki from further down the room (now read first
+  // because it counts) may take away a manual item the packet had.
+  if (inputs.length > 0 && roomContext && !firstCardsCiteWiki) {
     const fallback = fallbackEvidenceForArtifact(roomContext);
     if (fallback) {
       inputs.push(fallback.input);
       targets.push({ targetArtifactId: roomContext.id });
+      counted.push(true);
     }
+  }
+
+  if (companyCell && inputs.length > 0 && !counted.some(Boolean)) {
+    // First, so the trace lens, which lists a sheet's first four cards, always shows it when opened on it.
+    inputs.unshift({
+      label: `${companyCell.company} evidence`,
+      sourceRef: "manual-room-claim",
+      quote: `No source-backed evidence on ${companyCell.company}'s rows yet. Other companies' verified sources do not count for it.`,
+      kind: "manual",
+      confidence: 0.2,
+      status: "manual",
+    });
+    // The company's sheet, not a cell: the trace lens finds a card by cell id alone, so a cell target would
+    // show this card on another sheet's company cell with the same id.
+    targets.unshift({ targetArtifactId: companyCell.artifactId });
+    counted.unshift(true);
   }
 
   if (!inputs.length) {
@@ -171,6 +224,7 @@ function buildCoachEvidenceCards(artifacts: Artifact[]): EvidenceCardArtifact[] 
       if (!fallback) continue;
       inputs.push(fallback.input);
       targets.push({ targetArtifactId: artifact.id });
+      counted.push(true);
       if (inputs.length >= 8) break;
     }
   }
@@ -185,9 +239,11 @@ function buildCoachEvidenceCards(artifacts: Artifact[]): EvidenceCardArtifact[] 
       status: "manual",
     });
     targets.push({});
+    counted.push(true);
   }
 
-  return buildEvidenceCards(inputs).map((card, index) => ({ ...card, ...targets[index] }));
+  const cards = buildEvidenceCards(inputs).map((card, index) => ({ ...card, ...targets[index] }));
+  return { cards, companyCards: cards.filter((_, index) => counted[index]) };
 }
 
 function evidenceCardInputFor(
@@ -363,12 +419,14 @@ function summarizeReadiness(cards: EvidenceCardArtifact[]): BankerCoachReadiness
   };
 }
 
-function firstCompany(artifacts: Artifact[]): string | undefined {
+// The packet's company: the room's first non-empty `company` cell, and the sheet it is on.
+type CompanyCell = { company: string; artifactId: string };
+function firstCompanyCell(artifacts: Artifact[]): CompanyCell | undefined {
   for (const artifact of artifacts) {
     for (const elementId of artifact.order) {
       if (!elementId.endsWith("__company")) continue;
       const value = plainText(cellValue(artifact.elements[elementId]?.value)).trim();
-      if (value) return value;
+      if (value) return { company: value, artifactId: artifact.id };
     }
   }
   return undefined;
