@@ -864,9 +864,12 @@ const writeLockedCellInputSchema = scalarOpInputObject.extend({
   artifactId: z.string().optional(),
 }).superRefine(addScalarOpIssues);
 
+// Both room engines refuse a create for an id that exists; production agents only see these tools, not edit_cell.
+const CREATE_DUPLICATE_GUIDANCE = " A \"create\" for an elementId that already exists never replaces it: the result is { ok:false, error:\"duplicate\" } (in a batch it may show as a conflict with expected 0 instead). Do not retry it as a create: use a fresh elementId for a new element, or read the cell and write it with kind \"set\" at its version.";
+
 const WRITE_LOCKED_CELL_TOOL: AgentTool = {
   name: "write_locked_cell",
-  description: "Production write path for a scalar, formula, or style-only cell. Optional fontColor accepts RGB/ARGB hex and is stored as canonical AARRGGBB; omission preserves an existing override. The runtime acquires the exact-cell lock, writes with CAS, releases in finally, and returns coordination evidence. Use this instead of propose_lock/edit_cell/release_lock when it is available.",
+  description: "Production write path for a scalar, formula, or style-only cell. Optional fontColor accepts RGB/ARGB hex and is stored as canonical AARRGGBB; omission preserves an existing override. The runtime acquires the exact-cell lock, writes with CAS, releases in finally, and returns coordination evidence. Use this instead of propose_lock/edit_cell/release_lock when it is available." + CREATE_DUPLICATE_GUIDANCE,
   schema: writeLockedCellInputSchema,
   execute: (a: { elementId?: string; cellId?: string; value: unknown; baseVersion?: number; version?: number; reason?: string; kind?: "set" | "create" | "delete"; artifactId?: string }, rt) =>
     writeWithManagedLock({ ...a, ...normalizeScalarOp(a), reason: a.reason, artifactId: a.artifactId }, rt),
@@ -925,14 +928,14 @@ const scalarParallelFields: ParallelField[] = [
 
 const WRITE_LOCKED_CELLS_TOOL: AgentTool = {
   name: "write_locked_cells",
-  description: "Production batch write path for scalar, formula, or style-only cells. Each op accepts value or formula plus an optional cached result, numFmt, and canonical fontColor. Style-only writes preserve the existing payload. The runtime acquires one exact-range lock, writes every op with CAS, releases in finally, and returns per-cell results plus coordination evidence. Prefer this over separate lock/edit/release calls for multi-cell work.",
+  description: "Production batch write path for scalar, formula, or style-only cells. Each op accepts value or formula plus an optional cached result, numFmt, and canonical fontColor. Style-only writes preserve the existing payload. The runtime acquires one exact-range lock, writes every op with CAS, releases in finally, and returns per-cell results plus coordination evidence. Prefer this over separate lock/edit/release calls for multi-cell work." + CREATE_DUPLICATE_GUIDANCE,
   schema: scalarBatchSchema,
   execute: (a: unknown, rt) => writeBatchWithManagedLock(normalizeBatchArgs(a, scalarParallelFields), rt),
 };
 
 const WRITE_LOCKED_CELL_RESULT_TOOL: AgentTool = {
   name: "write_locked_cell_result",
-  description: "Production write path for ENRICH, CLASSIFY, RESOLVE, CAPTURE, and COMPUTE cells. The runtime acquires/releases the lock around an evidence-bearing CellPayload so the model spends one write call instead of separate lock/edit/release calls.",
+  description: "Production write path for ENRICH, CLASSIFY, RESOLVE, CAPTURE, and COMPUTE cells. The runtime acquires/releases the lock around an evidence-bearing CellPayload so the model spends one write call instead of separate lock/edit/release calls." + CREATE_DUPLICATE_GUIDANCE,
   schema: scalarOpInputObject.extend({
     status: cellStatusSchema.default("complete"),
     confidence: z.coerce.number().min(0).max(1).optional(),
@@ -1038,7 +1041,7 @@ const resultBatchSchema = z.object({
 
 const WRITE_LOCKED_CELL_RESULTS_TOOL: AgentTool = {
   name: "write_locked_cell_results",
-  description: "Production batch write path for ENRICH, CLASSIFY, RESOLVE, CAPTURE, and COMPUTE cells. The runtime acquires one exact-range lock around evidence-bearing CellPayload writes, so the model spends one tool call for the range instead of separate lock/write/release calls.",
+  description: "Production batch write path for ENRICH, CLASSIFY, RESOLVE, CAPTURE, and COMPUTE cells. The runtime acquires one exact-range lock around evidence-bearing CellPayload writes, so the model spends one tool call for the range instead of separate lock/write/release calls." + CREATE_DUPLICATE_GUIDANCE,
   schema: resultBatchSchema,
   execute: async (a: unknown, rt) => {
     const normalized = normalizeBatchArgs(a, resultParallelFields, false);
@@ -1763,13 +1766,13 @@ export const ROOM_TOOLS: AgentTool[] = [
   },
   {
     name: "edit_cell",
-    description: "Write an element value with optimistic concurrency control. Works on ANY artifact: a spreadsheet cell, a note's `doc` body, or a post-it on a wall. baseVersion MUST be the version you last read for that element. `kind` defaults to \"set\" (update an existing element); pass \"create\" to ADD a new element (e.g. a new post-it — use a fresh elementId and baseVersion 0), or \"delete\" to remove one. Returns { ok:true, version } on success, or { ok:false, conflict:true, actual:N } if it changed since you read it — read_range again and retry with version N. Never ignore a conflict. If the room is in REVIEW MODE, the result is { ok:false, pendingApproval:true, proposalId } — that is SUCCESS (your proposal is filed for the host to approve): do NOT retry that write, move on to the next cell.",
+    description: "Write an element value with optimistic concurrency control. Works on ANY artifact: a spreadsheet cell, a note's `doc` body, or a post-it on a wall. baseVersion MUST be the version you last read for that element. `kind` defaults to \"set\" (update an existing element); pass \"create\" to ADD a new element (e.g. a new post-it — use a fresh elementId and baseVersion 0), or \"delete\" to remove one. Returns { ok:true, version } on success, or { ok:false, conflict:true, actual:N } if it changed since you read it — read_range again and retry with version N. Never ignore a conflict. A \"create\" whose elementId already exists returns { ok:false, error:\"duplicate\" } and writes nothing: do not retry that create; for a new element pick a different fresh elementId, or to change the existing one read_range and send kind \"set\" with its version. If the room is in REVIEW MODE, the result is { ok:false, pendingApproval:true, proposalId } — that is SUCCESS (your proposal is filed for the host to approve): do NOT retry that write, move on to the next cell.",
     schema: z.object({ elementId: z.string(), value: z.any(), baseVersion: z.coerce.number().int(), kind: z.enum(["set", "create", "delete"]).optional().describe("'set' (default) updates an existing element; 'create' adds a new one; 'delete' removes one"), artifactId: z.string().optional() }),
     execute: (a: { elementId: string; value: unknown; baseVersion: number; kind?: "set" | "create" | "delete"; artifactId?: string }, rt) => rt.editCell(a.elementId, a.value, a.baseVersion, a.artifactId, a.kind),
   },
   {
     name: "write_cell_result",
-    description: "Write an agent-produced dataframe result as { value, status, evidence[], confidence }. Use this for ENRICH, CLASSIFY, RESOLVE, CAPTURE, and COMPUTE cells instead of scalar edit_cell. baseVersion MUST be the version you last read. `kind` defaults to \"set\"; pass \"create\" when adding a new row/cell.",
+    description: "Write an agent-produced dataframe result as { value, status, evidence[], confidence }. Use this for ENRICH, CLASSIFY, RESOLVE, CAPTURE, and COMPUTE cells instead of scalar edit_cell. baseVersion MUST be the version you last read. `kind` defaults to \"set\"; pass \"create\" when adding a new row/cell (an elementId that already exists returns error \"duplicate\"; handle it as edit_cell describes).",
     schema: z.object({
       elementId: z.string(),
       value: z.any(),

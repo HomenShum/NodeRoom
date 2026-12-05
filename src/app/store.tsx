@@ -1520,7 +1520,8 @@ function elementsMapToPayload(elements: ElementsMap, previous?: unknown): unknow
  *  order handling for create/delete, updatedBy attribution — operates on ONE artifact's elements
  *  map + order (cells live in artifacts.elements now, the shell in rooms.meta). Shared by the
  *  hand-edit and proposal-approve optimistic paths so both paint the exact server outcome. */
-function applyCellToElements(elements: ElementsMap, order: string[], elementId: string, kind: "set" | "create" | "delete", value: unknown, actor: Actor): { elements: ElementsMap; order: string[] } {
+export function applyCellToElements(elements: ElementsMap, order: string[], elementId: string, kind: "set" | "create" | "delete", value: unknown, actor: Actor): { elements: ElementsMap; order: string[] } {
+  if (kind === "create" && elements[elementId]) return { elements, order }; // the server refuses this as "duplicate"
   const prev = (elements[elementId] ?? { version: 0 }) as { version: number };
   const next = { ...elements };
   const nextOrder = kind === "create" && !next[elementId] ? [...order, elementId] : kind === "delete" ? order.filter((id) => id !== elementId) : order;

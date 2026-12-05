@@ -909,6 +909,9 @@ async function applyApprovedProposal(
   if (actual !== op.baseVersion) {
     return { ok: false as const, reason: "conflict" as const, expected: op.baseVersion, actual };
   }
+  // Stored create proposals never pass through applyCellEditCore's guard (semantic_rebase rows filed
+  // before it existed, seeded proposals). Approving one must not replace the element it now collides with.
+  if (op.kind === "create" && el) return { ok: false as const, reason: "duplicate" as const };
   const normalized = op.kind === "delete" ? { ok: true as const, value: op.value } : normalizeApprovedDeckValue(op.elementId, op.value, el?.value);
   if (!normalized.ok) return normalized;
   const approvedValue = normalized.value;
@@ -1026,6 +1029,10 @@ export async function applyCellEditCore(ctx: MutationCtx, a: ApplyCellEditArgs) 
     }
     // 2. CAS gate — reject a stale baseline (this is the anti-clobber check).
     const el = await getElement(ctx, a.artifactId, a.elementId);
+    // A create never replaces an existing element, whatever its baseVersion: refused as "duplicate", as
+    // the in-memory engine does (src/engine/roomEngine.ts applyOpInternal). Before CAS on purpose, so a
+    // stale create cannot reach planAndRecordRebase and become an approvable create-over-existing proposal.
+    if (kind === "create" && el) return { ok: false as const, reason: "duplicate" as const };
     const actual = el?.version ?? 0;
     if (actual !== a.baseVersion) {
       // Per-element CAS rejected a stale write. For an AGENT write, complete the no-clobber wedge:

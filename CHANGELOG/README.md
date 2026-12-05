@@ -9,6 +9,7 @@ entries have not been invented or backfilled.
 
 ## Components
 
+- [Deck storyboard workbench](components/DeckStoryboardWorkbench.md)
 - [Notebook capture](components/NotebookDigestWorkbench.md)
 - [Passive reference inbox](components/PassiveReferenceInbox.md)
 - [Room shell](components/RoomShell.md)
@@ -19,7 +20,9 @@ entries have not been invented or backfilled.
 
 ## Server
 
+- [Convex artifacts write path](server/convex-artifacts-write-path.md)
 - [Convex note reference persistence](server/convex-note-reference-persistence.md)
+- [HMDA underwriting executor](server/hmda-underwriting-executor.md)
 
 ## Quality assurance
 

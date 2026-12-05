@@ -141,17 +141,26 @@ export async function mergeBlockedDrafts(ctx: MutationCtx, roomId: Id<"rooms">, 
   for (const d of drafts) {
     if (d.blockedByLockId !== lockId) continue;
     const applied: string[] = [];
-    const conflicts: { opId: string; elementId: string }[] = [];
+    const conflicts: { opId: string; elementId: string; duplicate?: true }[] = [];
     let pendingOrder: string[] | undefined;
     let orderChanged = false;
+    let wrote = false; // a value that was already there counts as applied but writes nothing
 
     for (const op of d.ops) {
+      const el = await getElement(ctx, d.artifactId, op.elementId);
+      // A create never replaces an existing element (artifacts.ts applyCellEditCore refuses it as "duplicate").
+      // Flag it but file no proposal below: approving a create over an existing element is refused too.
+      // Checked before the lock branch, which would otherwise file it as a proposal nobody can approve.
+      if (op.kind === "create" && el) {
+        if (JSON.stringify(el.value) === JSON.stringify(op.value)) applied.push(op.opId); // already there — no-op
+        else conflicts.push({ opId: op.opId, elementId: op.elementId, duplicate: true });
+        continue;
+      }
       const lock = await activeLockOn(ctx, d.artifactId, op.elementId);
       if (lock && !sameActor(lock.holder, d.author)) {
         conflicts.push({ opId: op.opId, elementId: op.elementId });
         continue;
       }
-      const el = await getElement(ctx, d.artifactId, op.elementId);
       const cur = el?.version ?? 0;
       if (cur === op.baseVersion) {
         if (op.kind === "create" || op.kind === "delete") {
@@ -173,6 +182,7 @@ export async function mergeBlockedDrafts(ctx: MutationCtx, roomId: Id<"rooms">, 
           await ctx.db.insert("elements", { artifactId: d.artifactId, elementId: op.elementId, value: op.value, version: 1, updatedAt: now, updatedBy: d.author });
         }
         applied.push(op.opId);
+        wrote = true;
       } else if (el && JSON.stringify(el.value) === JSON.stringify(op.value)) {
         applied.push(op.opId); // already there — no-op
       } else {
@@ -180,13 +190,15 @@ export async function mergeBlockedDrafts(ctx: MutationCtx, roomId: Id<"rooms">, 
       }
     }
 
-    const verdict = conflicts.length ? "needs_review" : "clean";
+    // A refused create files no proposal, so a draft whose only flags are refusals has nothing to review.
+    const dups = conflicts.filter((conflict) => conflict.duplicate).length;
+    const verdict = conflicts.length > dups ? "needs_review" : dups ? "refused" : "clean";
     const proposalIds: Id<"proposals">[] = [];
     const art = conflicts.length ? await ctx.db.get(d.artifactId) : null;
     if (conflicts.length && d.author.scope !== "private") {
       for (const conflict of conflicts) {
         const op = d.ops.find((candidate) => candidate.opId === conflict.opId);
-        if (!op) continue;
+        if (!op || conflict.duplicate) continue;
         const current = await getElement(ctx, d.artifactId, op.elementId);
         const proposalId = await ctx.db.insert("proposals", {
           roomId,
@@ -208,7 +220,7 @@ export async function mergeBlockedDrafts(ctx: MutationCtx, roomId: Id<"rooms">, 
       }
     }
     await ctx.db.patch(d._id, { status: conflicts.length ? "conflict" : "merged", resolvedAt: now });
-    if (applied.length) {
+    if (wrote) {
       const artifact = art ?? await ctx.db.get(d.artifactId);
       if (artifact) {
         const patch: { version: number; updatedAt: number; order?: string[] } = { version: artifact.version + 1, updatedAt: now };
@@ -217,7 +229,10 @@ export async function mergeBlockedDrafts(ctx: MutationCtx, roomId: Id<"rooms">, 
       }
     }
     const note = d.author.scope === "private" ? "[private draft]" : d.note;
-    await ctx.db.insert("traces", { roomId, ts: now, actor: d.author, type: conflicts.length ? "draft_conflict" : "draft_merged", summary: `Smart-merge (${verdict}): ${applied.length} applied, ${conflicts.length} flagged — ${note}`, detail: `smart_merge · ${applied.length} applied, ${conflicts.length} flagged → ${verdict}` });
+    // Beside the verdict, not after the counts: the room activity panel cuts a summary longer than 72
+    // characters to its first 69 (compactTraceSummary), and longer counts would push it out of view.
+    const existed = dups ? `, ${dups} already existed` : "";
+    await ctx.db.insert("traces", { roomId, ts: now, actor: d.author, type: conflicts.length ? "draft_conflict" : "draft_merged", summary: `Smart-merge (${verdict}${existed}): ${applied.length} applied, ${conflicts.length} flagged — ${note}`, detail: `smart_merge · ${applied.length} applied, ${conflicts.length} flagged${dups ? `, ${dups} already existed, not replaced` : ""} → ${verdict}` });
     results.push({ draftId: d._id, verdict, applied: applied.length, conflicts: conflicts.length, proposalIds });
   }
   return results;

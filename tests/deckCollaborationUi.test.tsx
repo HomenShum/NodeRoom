@@ -124,4 +124,28 @@ describe("granular deck collaboration UI", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reload latest" }));
     expect((screen.getByLabelText("Purpose") as HTMLTextAreaElement).value).toBe("State the recommendation.");
   });
+
+  // Persona: two people save the same old deck at once; the other person's save created the slide
+  // objects first, so the room engine refuses this save's creates as "duplicate". That is a
+  // collaborator change too: the user must get the same explanation and the "Reload latest" button.
+  it("treats a duplicate-object refusal as a collaborator change and offers a reload", async () => {
+    const onSaveStoryboard = vi.fn().mockResolvedValue({ ok: false, reason: "duplicate:deck:slide:slide-1" });
+    render(
+      <DeckStoryboardWorkbench
+        storyboard={storyboard()}
+        artifactId="artifact-deck"
+        comments={[]}
+        onClose={() => undefined}
+        onOpenArtifact={() => undefined}
+        onSaveStoryboard={onSaveStoryboard}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText("Purpose"), { target: { value: "Updated purpose" } });
+    fireEvent.click(screen.getByTestId("deck-collaborative-save"));
+    expect((await screen.findByTestId("deck-collaboration-status")).textContent).toContain("collaborator changed one of these deck objects");
+    expect(screen.getByTestId("deck-collaboration-status").textContent).toContain("duplicate:deck:slide:slide-1");
+    fireEvent.click(screen.getByRole("button", { name: "Reload latest" }));
+    expect((screen.getByLabelText("Purpose") as HTMLTextAreaElement).value).toBe("State the recommendation.");
+  });
 });

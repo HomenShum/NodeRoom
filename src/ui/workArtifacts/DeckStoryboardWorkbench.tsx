@@ -176,8 +176,10 @@ export function DeckStoryboardWorkbench({
         setSaveConflict(false);
         setCollabMessage(artifactId ? `Saved collaborative deck v${normalized.version}.` : "Collaborative deck created.");
       } else {
-        setSaveConflict(result.reason?.startsWith("conflict") === true);
-        setCollabMessage(result.reason?.startsWith("conflict") ? `A collaborator changed one of these deck objects (${result.reason}). No deck objects were applied; reload the latest objects before retrying.` : result.reason ?? "Deck save failed.");
+        // "duplicate:<id>" = a collaborator created that object first. Not "duplicate_op_id" etc., which are client bugs.
+        const collaboratorChanged = /^(conflict|duplicate\b)/.test(result.reason ?? "");
+        setSaveConflict(collaboratorChanged);
+        setCollabMessage(collaboratorChanged ? `A collaborator changed one of these deck objects (${result.reason}). No deck objects were applied; reload the latest objects before retrying.` : result.reason ?? "Deck save failed.");
       }
     } finally {
       setSaving(false);

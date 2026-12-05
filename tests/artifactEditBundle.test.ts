@@ -131,6 +131,36 @@ describe("artifacts.applyArtifactEdits", () => {
     );
   });
 
+  // Persona: Maya saves a bundle from a stale screen: she edits alpha, and her client thinks beta
+  // is new, so it sends a create for beta at beta's current version. The whole bundle must be
+  // refused and beta (someone's note) must keep its text; alpha's edit rolls back with it.
+  it("refuses a bundle whose create targets an existing element, and rolls back the rest", async () => {
+    const t = createHarness();
+    const seeded = await seedBundleArtifact(t);
+    const before = await bundleState(t, seeded.artifactId);
+
+    const error = await t.mutation(api.artifacts.applyArtifactEdits, {
+      roomId: seeded.roomId,
+      artifactId: seeded.artifactId,
+      requester: seeded.requester,
+      edits: [
+        { opId: "set-alpha", elementId: "alpha", kind: "set", value: { text: "Changed" }, baseVersion: 1 },
+        { opId: "create-beta", elementId: "beta", kind: "create", value: { text: "Clobber" }, baseVersion: 1 },
+      ],
+    }).then(() => null, (e: unknown) => e);
+    expect(error).not.toBeNull();
+    const detail = `${(error as Error).message ?? ""} ${JSON.stringify((error as { data?: unknown }).data ?? null)}`;
+    expect(detail).toMatch(/\bduplicate\b/);
+
+    const after = await bundleState(t, seeded.artifactId);
+    expect(after.artifact?.version).toBe(before.artifact?.version);
+    expect(after.artifact?.order).toEqual(before.artifact?.order);
+    expect(after.elements.map(({ elementId, value, version }) => ({ elementId, value, version })))
+      .toEqual(before.elements.map(({ elementId, value, version }) => ({ elementId, value, version })));
+    expect(after.versions).toHaveLength(before.versions.length);
+    expect(after.traces).toHaveLength(before.traces.length);
+  });
+
   it("rejects duplicate identifiers and out-of-bounds bundles before writing", async () => {
     const t = createHarness();
     const seeded = await seedBundleArtifact(t);

@@ -444,6 +444,61 @@ describe("trace pure helpers — kinds from prefixes, bounded people, honest AND
   });
 });
 
+// Persona: Maya hosts a room where two agent proposals would create items that already exist. Since the
+// live room refuses those as "duplicate", approving them can never succeed, so the panel must tell her to
+// reject them with the card's own Reject button, not to dismiss the message or re-run the agent.
+describe("TraceStrip — proposals that would replace an existing item", () => {
+  function mountWithDuplicates(approvableIds: string[] = []) {
+    const pending = ["r_rev__note", "r_cogs__note"].map((elementId, i) => ({
+      id: `p-dup-${i}`,
+      roomId: "room1",
+      artifactId: "a1",
+      op: { opId: `op-${i}`, artifactId: "a1", elementId, kind: "create", value: `agent note ${i}`, baseVersion: 1 },
+      author: AGENT,
+      status: "pending",
+      createdAt: 0,
+    }));
+    const resolveProposal = vi.fn(async (id: string, approve: boolean) => (approve && !approvableIds.includes(id) ? { ok: false, reason: "duplicate" } : { ok: true }));
+    mockStore.current = {
+      mode: "memory",
+      listTraces: () => [],
+      lastRun: () => null,
+      listProposals: () => pending,
+      listMembers: () => [{ id: MAYA.id, name: MAYA.name, role: "host" }],
+      resolveProposal,
+    };
+    render(<TraceStrip roomId="room1" me={MAYA} />);
+    return resolveProposal;
+  }
+
+  it("tells the host to reject a refused approval, naming the card's Reject button", async () => {
+    mountWithDuplicates();
+    fireEvent.click(screen.getAllByTestId("proposal-approve")[0]);
+    const msg = await screen.findByTestId("proposal-resolve-msg");
+    expect(msg.textContent).toContain("already exists");
+    expect(msg.textContent).toContain("Reject it");
+    expect(msg.textContent).not.toMatch(/Dismiss it|try again/i);
+  });
+
+  it("does not send the host to re-run the agent when Accept all meets refused approvals", async () => {
+    const resolveProposal = mountWithDuplicates();
+    fireEvent.click(screen.getByRole("button", { name: /Accept all/ }));
+    const msg = await screen.findByTestId("proposal-resolve-msg");
+    expect(resolveProposal).toHaveBeenCalledTimes(2);
+    expect(msg.textContent).toContain("Approved 0");
+    expect(msg.textContent).toContain("already exist");
+    expect(msg.textContent).toMatch(/reject them/i);
+    expect(msg.textContent).not.toContain("Re-run the agent");
+  });
+
+  it("names a single refused approval in the singular when Accept all approves the rest", async () => {
+    mountWithDuplicates(["p-dup-0"]);
+    fireEvent.click(screen.getByRole("button", { name: /Accept all/ }));
+    const msg = await screen.findByTestId("proposal-resolve-msg");
+    expect(msg.textContent).toContain("Approved 1, 1 would replace an item that already exists — reject it.");
+  });
+});
+
 describe("TraceStrip — the 400-event room becomes readable", () => {
   const t0 = Date.parse("2026-07-04T12:00:00Z");
   function mountStrip(log: TraceEvent[]) {

@@ -478,6 +478,10 @@ describe("work artifact adapters", () => {
     expect(proposalReviewFeedbackMessage({ ok: false, reason: "conflict" }, true)).toContain("source cell changed");
     expect(proposalReviewFeedbackMessage({ ok: false, reason: "host_required" }, false)).toContain("Only the host");
     expect(proposalReviewFeedbackMessage({ ok: false, reason: "invalid_deck_object" }, true)).toContain("malformed");
+    // A create proposal whose id now exists can never be approved: "Try again" would send the host round in circles.
+    const duplicate = proposalReviewFeedbackMessage({ ok: false, reason: "duplicate" }, true);
+    expect(duplicate).toContain("already exists");
+    expect(duplicate).toContain("Reject it");
   });
 
   it("maps traces as proof artifacts with review status for proposal events", () => {
