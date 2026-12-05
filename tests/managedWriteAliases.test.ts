@@ -108,6 +108,41 @@ describe("managed write argument aliases", () => {
     ]);
   });
 
+  // An analyst's agent blanks an input cell that holds 20 and gives it the house input style. null
+  // means blank, so the room has to receive null; an empty string fails verification, and the
+  // nested form used to send the whole payload object as the cell's value.
+  it.each([
+    ["write_locked_cell", { elementId: "D1", value: null, numFmt: "0.0%", fontColor: "FF0070C0", baseVersion: 7 }],
+    ["write_locked_cells", { ops: [{ elementId: "D1", value: null, numFmt: "0.0%", fontColor: "FF0070C0", baseVersion: 7 }] }],
+    ["write_locked_cells", { ops: [{ elementId: "D1", value: { value: null, numFmt: "0.0%", fontColor: "FF0070C0" }, baseVersion: 7 }] }],
+  ])("sends a blanked, formatted cell to the room as null (%s, %j)", async (toolName, args) => {
+    const tool = PRODUCTION_ROOM_TOOLS.find((candidate) => candidate.name === toolName);
+    const parsed = tool!.schema.safeParse({ artifactId: "sheet", ...args });
+    expect(parsed.success).toBe(true);
+
+    const { rt, writes } = fakeRoomTools();
+    rt.readRange = async (elementIds) => elementIds.map((id) => ({ id, value: 20, version: 7, locked: null }));
+    const result = await tool!.execute(parsed.success ? parsed.data : {}, rt);
+
+    expect(result).toMatchObject({ ok: true });
+    expect(writes).toEqual([{ elementId: "D1", value: { value: null, numFmt: "0.0%", fontColor: "FF0070C0" }, baseVersion: 7 }]);
+  });
+
+  it.each([
+    [{ elementId: "D1", value: { value: 5 }, numFmt: "0%", baseVersion: 7 }, { value: 5, numFmt: "0%" }],
+    [{ elementId: "D1", value: { value: 5, fontColor: "FF0070C0" }, baseVersion: 7 }, { value: 5, fontColor: "FF0070C0" }],
+    [{ elementId: "D1", value: { value: 1, result: 2 }, numFmt: "0", baseVersion: 7 }, { value: 2, numFmt: "0" }],
+  ])("keeps a nested value, or its result, when a write also sets formatting (%j)", async (op, expected) => {
+    const tool = PRODUCTION_ROOM_TOOLS.find((candidate) => candidate.name === "write_locked_cells");
+    const parsed = tool!.schema.safeParse({ artifactId: "sheet", ops: [op] });
+    expect(parsed.success).toBe(true);
+
+    const { rt, writes } = fakeRoomTools();
+    await tool!.execute(parsed.success ? parsed.data : {}, rt);
+
+    expect(writes.map((write) => write.value)).toEqual([expected]);
+  });
+
   it("normalizes parallel formula arrays emitted by low-cost tool callers", async () => {
     const tool = PRODUCTION_ROOM_TOOLS.find((candidate) => candidate.name === "write_locked_cells");
     expect(tool).toBeTruthy();

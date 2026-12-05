@@ -15,6 +15,7 @@ entries have not been invented or backfilled.
 
 ## Contracts
 
+- [NodeAgent cell write payload](contracts/nodeagent-cell-write-payload.md)
 - [Note reference consumption](contracts/note-reference-consumption.md)
 
 ## Server

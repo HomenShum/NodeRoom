@@ -257,7 +257,7 @@ function workbookCellPayload(
   delete nestedPayload.font_color;
   const rawCachedValue = op.result !== undefined
     ? op.result
-    : nested?.result ?? nested?.value ?? nextValue ?? "";
+    : nested ? nested.result ?? nested.value : nextValue;
   const cachedValue = formula === undefined
     ? rawCachedValue
     : normalizeFormulaCachedValue(rawCachedValue);
