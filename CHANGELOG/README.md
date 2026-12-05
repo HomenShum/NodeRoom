@@ -16,6 +16,7 @@ entries have not been invented or backfilled.
 ## Contracts
 
 - [Note reference consumption](contracts/note-reference-consumption.md)
+- [Investigation analysis dataset](contracts/investigation-analysis-dataset.md)
 
 ## Server
 

@@ -37,6 +37,8 @@ import {
 
 const RESEARCH_ARTIFACT_TITLE = "Company research";
 const RESEARCH_FIELDS = ["summary", "funding", "headcount", "recent_signal"] as const;
+// Cell statuses the research agent writes when it could not support a value; see reportedField.
+const UNRESOLVED_FIELD_STATUSES = new Set(["gap", "failed", "needs_review"]);
 const FRESH_FOR_MS = 72 * 60 * 60 * 1_000;
 const MAX_TRACE_REFS = 24;
 
@@ -53,7 +55,8 @@ function payloadOf(value: unknown): CellPayload | null {
 }
 
 function scalarOf(value: unknown): unknown {
-  return payloadOf(value)?.value ?? value;
+  const payload = payloadOf(value);
+  return payload ? payload.value : value;
 }
 
 function textOf(value: unknown): string {
@@ -66,6 +69,11 @@ function textOf(value: unknown): string {
   } catch {
     return String(scalar);
   }
+}
+
+// A field is reported when it holds a value or when the research agent marked it unresolved without one.
+function reportedField(row: AnalysisDatasetRowV1, field: string): boolean {
+  return textOf(row.fields[field]) !== "" || UNRESOLVED_FIELD_STATUSES.has(row.fieldStatuses[field]);
 }
 
 function evidenceRef(artifactId: string, elementId: string, evidence: CellEvidence): InvestigationSourceRefV1 {
@@ -186,8 +194,8 @@ export function buildAnalysisDatasetV1(artifact: Artifact): AnalysisDatasetV1 {
         updatedAt,
       };
     })
-    .filter((row) => Object.entries(row.fields).some(([field, value]) => (
-      field !== "status" && field !== "last_researched" && textOf(value) !== ""
+    .filter((row) => Object.keys(row.fields).some((field) => (
+      field !== "status" && field !== "last_researched" && reportedField(row, field)
     )));
 
   const sourceRefs = dedupeSources(rows.flatMap((row) => row.sourceRefs));
@@ -252,8 +260,9 @@ function facetPlanFor(row: AnalysisDatasetRowV1, field: ResearchField, now: numb
       verifiedAt: ref.verifiedAt,
     })),
   });
-  const fresh = value !== "" && freshRefs.length > 0 && rowStatus === "complete";
-  const reusable = value !== "" && trustedRefs.length > 0;
+  const reported = reportedField(row, field);
+  const fresh = reported && freshRefs.length > 0 && rowStatus === "complete";
+  const reusable = reported && trustedRefs.length > 0;
   const latestVerifiedAt = trustedRefs.reduce(
     (latest, ref) => Math.max(latest, ref.verifiedAt ?? 0),
     0,
@@ -564,7 +573,7 @@ export function buildResearchPackV1(args: {
   for (const row of args.dataset.rows) {
     for (const field of RESEARCH_FIELDS) {
       const value = textOf(row.fields[field]);
-      if (!value) continue;
+      if (!reportedField(row, field)) continue;
       const visibleSourceRefIds = row.fieldSourceRefIds[field] ?? [];
       const trustedRefs = visibleSourceRefIds
         .map((sourceRefId) => sourceById.get(sourceRefId))
@@ -633,8 +642,9 @@ export function buildResearchPackV1(args: {
 }
 
 export function buildTeachingCaseV1(dataset: AnalysisDatasetV1, pack: ResearchPackV1): TeachingCaseV1 {
+  // Blank claims (reported gaps) do not make a row the best researched, and missingQuestions already asks about them.
   const claimCounts = new Map<string, number>();
-  for (const claim of pack.claims) claimCounts.set(claim.rowId, (claimCounts.get(claim.rowId) ?? 0) + 1);
+  for (const claim of pack.claims) if (claim.value !== "") claimCounts.set(claim.rowId, (claimCounts.get(claim.rowId) ?? 0) + 1);
   const selected = dataset.rows
     .slice()
     .sort((a, b) => (claimCounts.get(b.rowId) ?? 0) - (claimCounts.get(a.rowId) ?? 0) || naturalCompare(a.rowId, b.rowId))[0];
@@ -645,7 +655,7 @@ export function buildTeachingCaseV1(dataset: AnalysisDatasetV1, pack: ResearchPa
       .map((field) => `What evidence resolves ${field.replace(/_/g, " ")} for ${selected.entityLabel}?`)
     : ["Which company should anchor this investigation?"];
   const reviewQuestions = selectedClaims
-    .filter((claim) => claim.status !== "supported")
+    .filter((claim) => claim.status !== "supported" && claim.value !== "")
     .map((claim) => claim.status === "stale"
       ? `What current source refreshes ${claim.field.replace(/_/g, " ")} for ${claim.entityLabel}?`
       : `What source supports ${claim.field.replace(/_/g, " ")} for ${claim.entityLabel}?`);
