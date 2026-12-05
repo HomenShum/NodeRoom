@@ -1,5 +1,110 @@
 # BankerCoachPacket
 
+## 2026-12-05 — Quote runway months only from the packet company's own row, and not when its runway cell marks the figure as a gap
+
+The coach packet's runway cue tells the banker "<company> has N months of
+runway" on the coach panel's Coach tab and in Today's Brief. Under 9 months it
+is a "Financing timing risk" asking for current cash, burn, pipeline and
+financing timing; from 9 up to 18 months a "Fundraise window watch" asking to
+confirm milestone dates; at 18 months or more there is no runway cue. The
+company is the packet's company, but N came from the first row of the room's
+runway sheet (the first artifact whose title contains "runway" or "milestone")
+whose runway text gave a figure in months, whichever company that row was about.
+So in the demo room, where CardioNova's runway is still a gap, once the agent
+sourced Pulley's runway (7.5 months) the cue read "CardioNova has 7.5 months of
+runway" as a financing risk CardioNova was never shown to have. A banker's
+uploaded portfolio runway sheet, with CardioNova unknown and Pulley at 16
+months, gave a watch reading "CardioNova has 16.0 months of runway". And a
+runway cell reading "Unknown - deck claims 14 months, burn not sourced", a gap
+on the packet's own runway chart (its Review tab), produced "CardioNova has 14.0
+months of runway".
+
+The cue now takes the first runway figure in the packet company's own rows, by
+the claim's rule: the row's `company` cell, or uploaded "Company Name" cell,
+equals the packet's company exactly (same spelling and capitalisation) after
+trimming spaces, so a "CardioNova Europe" row is not CardioNova's. It quotes
+that figure unless the runway cell itself says the figure is not established:
+its text opens with "Gap" or "Unknown" and then a colon, a dash, or a hyphen
+after a space, as the app's own placeholders do ("Gap: needs sourced cash and
+burn" on the demo runway sheet, "Unknown - verify from source" for funding in a
+new room), or the agent reported the runway cell as a gap or failed. Then the cue says nothing, rather
+than quoting a later row for the same company, which may be an older snapshot
+or another scenario. So:
+
+- A runway the agent computed without a verified source is quoted, as before,
+  whatever the status cell says: on track, needs review, the seeded
+  "needs_evidence", the word needs_review the write tool stores when the agent
+  reports a status complete with only its search notes behind it, or a gap the
+  agent reported there. The chart may show such a row as a gap because of its
+  status; the review update then asks "Which companies have sourced cash
+  balance, burn, and milestone timing?", as before.
+- Words later in the runway text do not count. "5.0 months at current burn;
+  needs a bridge round, funding gap: $2M, pipeline unknown - CRM export pending"
+  is still a financing timing risk at 5.0 months, and the agent's computed
+  headline for a company whose name contains one of those words ("Agape Health
+  runway: 6.3 months at $240k/mo burn; …", "Gap Inc. runway: …", "Gap-Bridge
+  Bio runway: …") is quoted, as before, unless the name itself opens like a
+  placeholder ("GAP: Group Health runway: …").
+- A runway sheet with no company column, in a room whose `company` column names
+  the packet's company, is no longer quoted: its rows cannot be tied to that
+  company (as for the claim). Before, its first figure was quoted, right for a
+  sheet about that company and wrong for one about another.
+- With no `company` column anywhere, the packet reads "Selected company" and
+  quotes the first figure, as before, except that it now says nothing when that
+  figure is marked as a gap (it was quoted before). That includes a room whose
+  only company column is an uploaded "Company Name": the figure is the first one
+  in the sheet, whichever company it belongs to.
+
+So a missing runway cue does not mean 18 months or more: the runway sheet may
+give no figure at all (as before), none in a row tied to the packet's company,
+or a figure marked as a gap. The runway chart on the Review tab still lists
+every row.
+
+The runway chart now also labels rows of an uploaded sheet with a "Company
+Name" column by that name; it showed the row id ("u1") before.
+
+Not changed here: evidence cards still come from the whole room, up to ten of
+them (the trace lens looks up the card for the cell the banker points at among
+them). Readiness ("client ready"), the
+weak-evidence cue and the review update's evidence count still count every
+company's cards as the packet company's; that is the next change. The packet's
+company is still read only from a `company` column, not "Company Name". Only
+the first runway-titled artifact is read. The chart still marks a row as a gap
+when its runway or status text contains "gap", "unknown" or "needs" anywhere,
+even inside a word ("Agape", "Singapore") or in a note about financing ("needs a
+bridge round"). A row with no figure is still passed over, so a later row's
+figure for the same company can be quoted, for example an older snapshot below
+a "Gap: burn changed after layoffs" row. Doubt written any other way is still
+quoted as stated: "Unknown (deck says 14 months)", "Unknown-deck says 14
+months" (no space before the hyphen), "Runway unknown - deck claims 14 months",
+"~8 months?", "8 months (deck, unverified)". A range such as "12-18 months" or "8-10 months" is still read as a
+negative figure, so the cue says "<company> has -18.0 months of runway" as a
+financing timing risk.
+
+**Commit**: this commit. **Author**: Claude Code session for Homen Shum.
+
+**Evidence**: `tests/bankerCoachPacket.test.ts`, "quotes runway months only from
+the packet company's own row, and not when its runway cell marks the figure as
+a gap": writes runway and status cells through the production write tools on
+the demo room (Pulley's runway; CardioNova's deck claim, also opening "GAP –",
+"unknown:", "Gap —" and "Unknown  -deck"; a computed runway with
+the seeded status left alone, then with a status the tool stores as
+needs_review, a banker's "on track" and a reported status gap; the runway
+reported as gap and as failed; a computed runway followed by notes on the
+financing need); builds an uploaded portfolio runway sheet; parses a runway
+export with a "Company Name" header (FluxNova and CardioNova Europe listed
+before CardioNova) in a room whose research sheet names CardioNova and in a
+room with no `company` column; uploads a runway sheet with no company column
+beside that research sheet; uploads a scenario sheet whose first figure opens
+with "Gap:", in a room with no company column; and writes the agent's computed
+headline (`computeRunway`) for Agape Health, Singapore MedTech, Gap Inc.,
+Gap-Bridge Bio and Unknown Worlds. It fails on the previous code. Twenty-seven
+broken versions of the rule (listed in the commit message), run with a one-off
+script not kept in the repo, each fail it. The six in-memory seeded rooms
+render the identical packet before and after; five have
+no runway sheet and the demo room's two runway rows are gaps, so that
+comparison shows only that nothing else moved.
+
 ## 2026-12-04 — Read formatted and reported-gap cells as their values, keep the claim on the packet's company, and let a reported runway status only make a row worse
 
 A banker preparing a company review reads the coach packet in the coach panel,

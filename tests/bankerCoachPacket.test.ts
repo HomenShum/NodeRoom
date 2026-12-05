@@ -3,6 +3,7 @@ import { parseDelimited, spreadsheetArtifactFromRows } from "../src/app/spreadsh
 import { buildDemoRoom } from "../src/engine/demoRoom";
 import { RoomEngine } from "../src/engine/roomEngine";
 import type { CellPayload } from "../src/engine/types";
+import { computeRunway } from "../src/nodeagent/skills/finance/runwayForecaster";
 import { InMemoryRoomTools } from "../src/nodeagent/skills/integration/noderoomAdapter";
 import { PRODUCTION_ROOM_TOOLS } from "../src/nodeagent/skills/spreadsheet/cellMutator";
 import { buildBankerCoachPacket } from "../src/ui/bankerCoachPacket";
@@ -362,6 +363,178 @@ describe("banker coach artifact packet", () => {
     expect(coach.runwayMilestones.map((row) => `${row.company} ${row.runway} ${row.status}`))
       .toEqual(["CardioNova Unknown gap", "Pulley 16 months verified", "FluxNova 20 months verified"]);
     expect(coach.reviewUpdate.openQuestions).toContain("Which companies have sourced cash balance, burn, and milestone timing?");
+  });
+
+  it("quotes runway months only from the packet company's own row, and not when its runway cell marks the figure as a gap", async () => {
+    const runwayCue = (coach: ReturnType<typeof buildBankerCoachPacket>) =>
+      coach.cues.find((cue) => cue.id === "cue_runway_risk" || cue.id === "cue_runway_watch")?.body;
+    const banker = { kind: "user" as const, id: "banker", name: "Banker" };
+
+    // The demo room's packet is about CardioNova, whose runway is still a gap. The agent sources
+    // Pulley's runway first, and the banker marks Pulley on track: CardioNova's cue must not say
+    // "CardioNova has 7.5 months of runway".
+    const { engine, demo, runwayId, write, packet } = coachRoom();
+    let edits = 0;
+    const bankerTypes = (elementId: string, value: string) => engine.applyEdit({
+      roomId: demo.roomId, actor: demo.me,
+      op: { opId: `cue-edit-${++edits}`, artifactId: runwayId, elementId, kind: "set", value, baseVersion: engine.getArtifact(runwayId)!.elements[elementId].version },
+    });
+    const row = (id: string) => packet().runwayMilestones.find((candidate) => candidate.id === id);
+    expect(packet().company).toBe("CardioNova");
+    bankerTypes("rw_pulley__status", "on track");
+    await write("write_locked_cell_result", {
+      elementId: "rw_pulley__runway", artifactId: runwayId, value: "7.5 months", status: "complete",
+      evidence: searchNote("Pulley deck: cash $900k, burn $120k/month."), reason: "Pulley runway",
+    });
+    expect(row("rw_pulley")).toMatchObject({ runway: "7.5 months", status: "needs_review" });
+    expect(runwayCue(packet())).toBeUndefined();
+
+    // The agent writes the deck's claim into CardioNova's runway without a sourced burn. The runway
+    // text itself admits a gap ("Unknown"), so the cue does not state the deck's figure as
+    // CardioNova's runway.
+    await write("write_locked_cell_result", {
+      elementId: "rw_cardionova__runway", artifactId: runwayId, value: "Unknown - deck claims 14 months, burn not sourced", status: "complete",
+      evidence: searchNote("CardioNova deck p.12: cash $1.5M, no burn."), reason: "CardioNova runway",
+    });
+    expect(row("rw_cardionova")).toMatchObject({ status: "gap" });
+    expect(runwayCue(packet())).toBeUndefined();
+    // The same placeholder in any capitalisation, with a colon, an en or em dash, or a hyphen after spaces.
+    for (const value of ["GAP – deck claims 14 months", "unknown: deck claims 14 months", "Gap — deck claims 14 months", "Unknown  -deck claims 14 months"]) {
+      await write("write_locked_cell_result", {
+        elementId: "rw_cardionova__runway", artifactId: runwayId, value, status: "complete",
+        evidence: searchNote("CardioNova deck p.12: cash $1.5M, no burn."), reason: "CardioNova runway",
+      });
+      expect(runwayCue(packet()), value).toBeUndefined();
+    }
+
+    // The agent computes CardioNova's runway from the deck and leaves the seeded status
+    // ("needs_evidence") alone. The chart shows the row as a gap because of that status, but the
+    // runway figure itself is not marked as a gap, so the cue quotes it, as before (under 9 months
+    // it asks for current cash and burn), and the review update asks the sourcing question.
+    await write("write_locked_cell_result", {
+      elementId: "rw_cardionova__runway", artifactId: runwayId, value: "8.0 months", status: "complete",
+      evidence: searchNote("CardioNova deck p.12 and the CFO's burn figure."), reason: "CardioNova runway",
+    });
+    expect(row("rw_cardionova")).toMatchObject({ runway: "8.0 months", status: "gap" });
+    expect(runwayCue(packet())).toMatch(/^CardioNova has 8\.0 months of runway\. Ask for current cash/);
+    expect(packet().reviewUpdate.openQuestions).toContain("Which companies have sourced cash balance, burn, and milestone timing?");
+
+    // The agent reports the status complete with only its search notes behind it; the write tool
+    // stores the word "needs_review", still a gap on the chart. The banker then marks it on track,
+    // and the row needs review (the runway was not source-verified). The cue quotes the figure
+    // throughout.
+    await write("write_locked_cell_result", {
+      elementId: "rw_cardionova__status", artifactId: runwayId, value: "complete", status: "complete",
+      evidence: searchNote("Checked the deck."), reason: "CardioNova status",
+    });
+    expect(engine.getArtifact(runwayId)!.elements.rw_cardionova__status.value).toMatchObject({ value: "needs_review", status: "needs_review" });
+    expect(row("rw_cardionova")).toMatchObject({ status: "gap" });
+    expect(runwayCue(packet())).toMatch(/^CardioNova has 8\.0 months of runway\./);
+    bankerTypes("rw_cardionova__status", "on track (banker)");
+    expect(row("rw_cardionova")).toMatchObject({ status: "needs_review" });
+    expect(runwayCue(packet())).toMatch(/^CardioNova has 8\.0 months of runway\./);
+    // A gap the agent reports on the status cell is a gap row too, but says nothing about the figure.
+    await write("write_locked_cell_result", {
+      elementId: "rw_cardionova__status", artifactId: runwayId, value: null, status: "gap", error: "No signed pipeline found.",
+      evidence: searchNote("Searched the CRM export."), reason: "CardioNova status gap",
+    });
+    expect(row("rw_cardionova")).toMatchObject({ status: "gap" });
+    expect(runwayCue(packet())).toMatch(/^CardioNova has 8\.0 months of runway\./);
+
+    // The agent rechecks and reports the runway figure itself as a gap, or as failed, keeping the
+    // number: the cue no longer states it.
+    for (const status of ["gap", "failed"]) {
+      await write("write_locked_cell_result", {
+        elementId: "rw_cardionova__runway", artifactId: runwayId, value: "8.0 months", status, error: "Burn taken from a 2024 deck.",
+        evidence: searchNote("Rechecked the deck."), reason: `CardioNova runway ${status}`,
+      });
+      expect(row("rw_cardionova"), status).toMatchObject({ runway: "8.0 months", status: "gap" });
+      expect(runwayCue(packet()), status).toBeUndefined();
+    }
+
+    // A figure followed by notes about the financing need is an established figure: words later in
+    // the text ("needs", "gap:", "unknown -") do not silence the financing risk, as before.
+    await write("write_locked_cell_result", {
+      elementId: "rw_cardionova__runway", artifactId: runwayId, value: "5.0 months at current burn; needs a bridge round, funding gap: $2M, pipeline unknown - CRM export pending", status: "complete",
+      evidence: searchNote("CFO call: cash $600k, burn $120k/month."), reason: "CardioNova runway",
+    });
+    expect(runwayCue(packet())).toMatch(/^CardioNova has 5\.0 months of runway\. Ask for current cash/);
+
+    // A banker uploads a portfolio runway CSV: CardioNova unknown, Pulley 16 months. The packet is
+    // about CardioNova (the first company), so it quotes no runway rather than Pulley's.
+    const csvRoom = engine.createRoom({ title: "Portfolio runway", hostName: "Banker" });
+    const portfolio = spreadsheetArtifactFromRows({
+      fileName: "portfolio-runway.csv", mimeType: "text/csv", size: 80,
+      rows: [["company", "runway", "status"], ["CardioNova", "Unknown", "needs source"], ["Pulley", "16 months", "on track"]],
+    });
+    engine.createArtifact({ roomId: csvRoom.room.id, kind: portfolio.kind, title: portfolio.title, by: banker, seed: portfolio.seed });
+    const fromCsv = buildBankerCoachPacket({ roomTitle: "Portfolio runway", artifacts: engine.listArtifacts(csvRoom.room.id) });
+    expect(fromCsv.company).toBe("CardioNova");
+    expect(runwayCue(fromCsv)).toBeUndefined();
+
+    // A research sheet names CardioNova; the uploaded runway export uses a "Company Name" header and
+    // lists FluxNova and CardioNova Europe first. The chart names each row's company, and the cue
+    // quotes CardioNova's own row.
+    const researchSheet = (roomId: string, company = "CardioNova") => engine.createArtifact({
+      roomId, kind: "sheet", title: "Company research", by: banker,
+      seed: [{ id: "rc1__company", value: company }, { id: "rc1__summary", value: `${company} signed a second hospital system.` }],
+    });
+    const exportRoom = engine.createRoom({ title: "Runway export", hostName: "Banker" });
+    researchSheet(exportRoom.room.id);
+    const runwayExport = parseDelimited("Company Name, Runway, Status\nFluxNova, 7 months, on track\nCardioNova Europe, 5 months, on track\nCardioNova, 15 months, on track", ",");
+    const exported = spreadsheetArtifactFromRows({ fileName: "runway-export.csv", mimeType: "text/csv", size: 90, rows: runwayExport });
+    engine.createArtifact({ roomId: exportRoom.room.id, kind: exported.kind, title: exported.title, by: banker, seed: exported.seed });
+    const fromExport = buildBankerCoachPacket({ roomTitle: "Runway export", artifacts: engine.listArtifacts(exportRoom.room.id) });
+    expect(fromExport.runwayMilestones.map((milestone) => `${milestone.company} ${milestone.runway}`)).toEqual(["FluxNova 7 months", "CardioNova Europe 5 months", "CardioNova 15 months"]);
+    expect(runwayCue(fromExport)).toMatch(/^CardioNova has 15\.0 months of runway\./);
+
+    // The same research sheet beside a runway upload with no company column: its rows cannot be tied
+    // to CardioNova (as for the claim), so the cue quotes none of them, where it quoted 12 months before.
+    const ownSheetRoom = engine.createRoom({ title: "CardioNova runway", hostName: "Banker" });
+    researchSheet(ownSheetRoom.room.id);
+    const ownSheet = spreadsheetArtifactFromRows({
+      fileName: "cardionova-runway.csv", mimeType: "text/csv", size: 60,
+      rows: [["cash", "burn", "runway", "status"], ["$1.5M", "$125k", "12 months", "on track"]],
+    });
+    engine.createArtifact({ roomId: ownSheetRoom.room.id, kind: ownSheet.kind, title: ownSheet.title, by: banker, seed: ownSheet.seed });
+    const fromOwnSheet = buildBankerCoachPacket({ roomTitle: "CardioNova runway", artifacts: engine.listArtifacts(ownSheetRoom.room.id) });
+    expect(fromOwnSheet.runwayMilestones.map((milestone) => `${milestone.company} ${milestone.runway} ${milestone.status}`)).toEqual(["u1 12 months verified"]);
+    expect(runwayCue(fromOwnSheet)).toBeUndefined();
+
+    // With no `company` column anywhere (the export's only company column is "Company Name"), the
+    // packet names no company and quotes the first figure, as before: here FluxNova's, under
+    // "Selected company". Reading "Company Name" for the packet's company is a separate change.
+    const unnamedRoom = engine.createRoom({ title: "Runway only", hostName: "Banker" });
+    engine.createArtifact({ roomId: unnamedRoom.room.id, kind: exported.kind, title: exported.title, by: banker, seed: exported.seed });
+    const unnamed = buildBankerCoachPacket({ roomTitle: "Runway only", artifacts: engine.listArtifacts(unnamedRoom.room.id) });
+    expect(unnamed.company).toBe("Selected company");
+    expect(runwayCue(unnamed)).toMatch(/^Selected company has 7\.0 months of runway\./);
+
+    // There too, a first figure whose text opens with "Gap:" is not quoted (it was before), and
+    // neither is a later row's figure, which may belong to another scenario.
+    const scenarioRoom = engine.createRoom({ title: "Runway scenarios", hostName: "Banker" });
+    const scenarios = spreadsheetArtifactFromRows({
+      fileName: "runway-scenarios.csv", mimeType: "text/csv", size: 70,
+      rows: [["runway", "status"], ["Gap: 6 months claimed, burn unknown", "needs source"], ["9 months, needs CFO sign-off", "on track"], ["11 months", "on track"]],
+    });
+    engine.createArtifact({ roomId: scenarioRoom.room.id, kind: scenarios.kind, title: scenarios.title, by: banker, seed: scenarios.seed });
+    const fromScenarios = buildBankerCoachPacket({ roomTitle: "Runway scenarios", artifacts: engine.listArtifacts(scenarioRoom.room.id) });
+    expect(fromScenarios.runwayMilestones.map((milestone) => milestone.status)).toEqual(["gap", "gap", "verified"]);
+    expect(runwayCue(fromScenarios)).toBeUndefined();
+
+    // The agent's computed headline starts with the company's name, which may contain "gap" or
+    // "unknown"; the cue quotes it, as before.
+    for (const company of ["Agape Health", "Singapore MedTech", "Gap Inc.", "Gap-Bridge Bio", "Unknown Worlds"]) {
+      const headlineRoom = engine.createRoom({ title: `${company} runway`, hostName: "Banker" });
+      researchSheet(headlineRoom.room.id, company);
+      const { headline } = computeRunway({ company, cashUsd: 1_500_000, monthlyBurnUsd: 240_000 });
+      engine.createArtifact({
+        roomId: headlineRoom.room.id, kind: "sheet", title: "Runway / milestones", by: banker,
+        seed: [{ id: "r1__company", value: company }, { id: "r1__runway", value: headline }],
+      });
+      const fromHeadline = buildBankerCoachPacket({ roomTitle: `${company} runway`, artifacts: engine.listArtifacts(headlineRoom.room.id) });
+      expect(runwayCue(fromHeadline), headline).toBe(`${company} has 6.3 months of runway. Ask for current cash, burn, signed pipeline, and financing timing before advancing.`);
+    }
   });
 
   it("keeps the claim on the packet's company when the agent reports its findings as gaps", async () => {
