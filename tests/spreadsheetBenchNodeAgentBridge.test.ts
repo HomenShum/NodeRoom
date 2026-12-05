@@ -149,6 +149,66 @@ describe("SpreadsheetBench canonical NodeAgent bridge", () => {
     expect(cell.font).toMatchObject({ bold: true, color: { argb: "FF008000" } });
   });
 
+  // An analyst marks an empty input cell the house way, blue font and a percent format, and leaves it
+  // blank for someone to fill in. The plan says value null, which verification reads as "expected
+  // blank", so the write has to leave the cell blank rather than store an empty string.
+  it.each([
+    ["write_locked_cell", "flat"],
+    ["write_locked_cells", "flat"],
+    ["write_locked_cells", "nested"],
+  ])("formats a blank input cell and keeps it blank through verification (%s, %s value)", async (writeTool, shape) => {
+    const root = tempRoot();
+    const instruction = "Mark Model!D1 as the growth-rate input: blue font and a 0.0% number format, left blank for the analyst to fill in.";
+    const task = await stagedTask(root, instruction);
+    const candidate = join(root, "output", "format-blank-input.xlsx");
+    const operation = { elementId: "D1", value: null, numFmt: "0.0%", fontColor: "FF0070C0" };
+    // The batch tool also accepts the cell's fields wrapped in its value.
+    const written = shape === "nested"
+      ? { elementId: "D1", value: { value: null, numFmt: "0.0%", fontColor: "FF0070C0" } }
+      : operation;
+    const write = writeTool === "write_locked_cell"
+      ? { artifactId: "Model", ...written, baseVersion: 0, reason: "mark the input cell" }
+      : { artifactId: "Model", reason: "mark the input cell", ops: [{ ...written, baseVersion: 0 }] };
+    const steps: Array<[string, Record<string, unknown>]> = [
+      ["inspect_workbook", { instruction, artifactId: "Model", maxCells: 40 }],
+      ["verify_workbook", { instruction, artifactId: "Model", afterWrite: false, operations: [operation] }],
+      [writeTool, write],
+      ["verify_workbook", { instruction, artifactId: "Model", afterWrite: true, operations: [operation] }],
+    ];
+    let callIndex = 0;
+    const model: AgentModel = {
+      name: "scripted-format-blank-input",
+      async next(): Promise<AgentStep> {
+        const next = steps[callIndex++];
+        return next
+          ? step(`format-blank-${callIndex}`, next[0], next[1])
+          : { text: "Input cell marked.", toolCalls: [], done: true };
+      },
+    };
+
+    const receipt = await runSpreadsheetBenchNodeAgentBridge({
+      agentManifestPath: task.agentManifest,
+      candidateWorkbookPath: candidate,
+      model,
+      traceId: "trace_sbench_format_blank_input",
+      maxSteps: 6,
+      now: () => 1_600,
+    });
+
+    expect(receipt.frame.agentResult.trace.find((event) => event.tool === writeTool)?.result).toMatchObject({ ok: true });
+    expect(receipt.outcome, JSON.stringify(receipt.frame.agentResult.trace.at(-1)?.result)).toMatchObject({
+      status: "completed",
+      changedCellCount: 1,
+      finalVerificationStatus: "passed",
+    });
+    const emitted = new ExcelJS.Workbook();
+    await emitted.xlsx.readFile(candidate);
+    const cell = emitted.getWorksheet("Model")!.getCell("D1");
+    expect(cell.value).toBeNull();
+    expect(cell.numFmt).toBe("0.0%");
+    expect(cell.font).toMatchObject({ color: { argb: "FF0070C0" } });
+  });
+
   it("executes a complete multi-batch audit contract without calling the provider model", async () => {
     const root = tempRoot();
     const task = await stagedLargeFontColorTask(root);
