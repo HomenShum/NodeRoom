@@ -75,9 +75,10 @@ export function buildBankerCoachPacket(input: {
   artifacts: Artifact[];
   traces?: TraceEvent[];
 }): BankerCoachPacket {
-  const company = firstCompany(input.artifacts) ?? "Selected company";
-  const claim = firstClaim(input.artifacts) ?? "Diligence packet pending source verification, runway assumptions, and review handoff.";
-  const runwayMilestones = buildRunwayMilestones(input.artifacts);
+  const firstCompanyName = firstCompany(input.artifacts);
+  const company = firstCompanyName ?? "Selected company";
+  const claim = firstClaim(input.artifacts, firstCompanyName) ?? "Diligence packet pending source verification, runway assumptions, and review handoff.";
+  const { rows: runwayMilestones, agentUnconfirmed } = buildRunwayMilestones(input.artifacts);
   const runwayMonths = runwayMilestones.map((row) => parseRunwayMonths(row.runway)).find((value) => value !== undefined);
   const evidenceCards = buildCoachEvidenceCards(input.artifacts);
   const readiness = summarizeReadiness(evidenceCards);
@@ -98,7 +99,7 @@ export function buildBankerCoachPacket(input: {
     roomTitle: input.roomTitle,
     company,
     materialChanges,
-    openQuestions: openQuestionsFor(evidenceCards, runwayMilestones),
+    openQuestions: openQuestionsFor(evidenceCards, runwayMilestones, agentUnconfirmed),
     nextActions: [
       "Reviewer accepts or rejects weak evidence cards.",
       "Runway assumptions are updated only from sourced cash and burn inputs.",
@@ -262,14 +263,28 @@ function fallbackEvidenceForArtifact(artifact: Artifact): { input: EvidenceCardI
   return null;
 }
 
-function buildRunwayMilestones(artifacts: Artifact[]): RunwayMilestonePreview[] {
+// A row's status is read from its runway and status text, as before ("gap", "unknown" or "needs" is
+// a gap; "review" in the status needs review). A report (a stored cell carrying a status or an error)
+// on either cell can only make it worse: gap or failed, or an error with a blank value, makes it a
+// gap; needs_review or running, an error, or no value at all (null) makes it at least needs review.
+// A reported complete or empty with a value adds nothing: upload parsers stamp every parsed cell with
+// one of them, store a blank cell as "", and never set an error.
+function buildRunwayMilestones(artifacts: Artifact[]): { rows: RunwayMilestonePreview[]; agentUnconfirmed: boolean } {
   const runway = artifacts.find((artifact) => /runway|milestone/i.test(artifact.title));
-  if (!runway) return [];
-  return rowIds(runway).map((rowId) => {
+  if (!runway) return { rows: [], agentUnconfirmed: false };
+  let agentUnconfirmed = false;
+  const rows = rowIds(runway).map((rowId): RunwayMilestonePreview => {
     const runwayText = textAt(runway, rowId, "runway") || "Gap: runway not computed";
     const statusText = textAt(runway, rowId, "status");
+    const reports = ["runway", "status"]
+      .map((col) => runway.elements[`${rowId}__${col}`]?.value)
+      .filter((value): value is Record<string, unknown> => isRecord(value) && "value" in value && ("status" in value || "error" in value));
+    const missing = reports.some((r) => r.status === "gap" || r.status === "failed" || (!!r.error && plainText(r.value).trim() === ""));
+    const unconfirmed = reports.some((r) => r.status === "needs_review" || r.status === "running" || !!r.error || r.value == null);
+    if (unconfirmed) agentUnconfirmed = true;
     const status: RunwayMilestonePreview["status"] =
-      /gap|unknown|needs/i.test(`${runwayText} ${statusText}`) ? "gap" : /review/i.test(statusText) ? "needs_review" : "verified";
+      missing || /gap|unknown|needs/i.test(`${runwayText} ${statusText}`) ? "gap"
+        : unconfirmed || /review/i.test(statusText) ? "needs_review" : "verified";
     return {
       id: rowId,
       company: textAt(runway, rowId, "company") || rowId,
@@ -282,6 +297,7 @@ function buildRunwayMilestones(artifacts: Artifact[]): RunwayMilestonePreview[] 
       sourceCellIds: ["cash", "burn", "runway", "status", "milestones"].map((col) => `${rowId}__${col}`),
     };
   });
+  return { rows, agentUnconfirmed };
 }
 
 function materialChangesFor(input: {
@@ -304,10 +320,11 @@ function materialChangesFor(input: {
   return changes.slice(0, 5);
 }
 
-function openQuestionsFor(cards: EvidenceCardArtifact[], runway: RunwayMilestonePreview[]): string[] {
+// The sourcing question follows gap rows, as before, and figures the agent reported as unconfirmed.
+function openQuestionsFor(cards: EvidenceCardArtifact[], runway: RunwayMilestonePreview[], agentUnconfirmed: boolean): string[] {
   const questions: string[] = [];
   if (cards.some((card) => card.status !== "verified")) questions.push("Which weak evidence cards can be tied to a source artifact, upload row, or public source?");
-  if (runway.some((row) => row.status === "gap")) questions.push("Which companies have sourced cash balance, burn, and milestone timing?");
+  if (agentUnconfirmed || runway.some((row) => row.status === "gap")) questions.push("Which companies have sourced cash balance, burn, and milestone timing?");
   if (!questions.length) questions.push("Does the reviewer accept the current source trail for downstream use?");
   return questions;
 }
@@ -338,16 +355,23 @@ function firstCompany(artifacts: Artifact[]): string | undefined {
   return undefined;
 }
 
-function firstClaim(artifacts: Artifact[]): string | undefined {
+function firstClaim(artifacts: Artifact[], company: string | undefined): string | undefined {
   for (const suffix of ["__summary", "__recent_signal", "__milestones"]) {
     for (const artifact of artifacts) {
       for (const elementId of artifact.order) {
         if (!elementId.endsWith(suffix)) continue;
+        // Only the packet company's own rows (a "Company" or uploaded "Company Name" column): another
+        // company's finding must not read as its claim.
+        const rowId = elementId.slice(0, -suffix.length);
+        if (company && (textAt(artifact, rowId, "company") || textAt(artifact, rowId, "company_name")) !== company) continue;
         const value = plainText(cellValue(artifact.elements[elementId]?.value)).trim();
         if (value) return value;
       }
     }
   }
+  // A free-text note cannot be pinned to one company (it may name several, or name one in passing),
+  // so it stands in only when no sheet names a company.
+  if (company) return undefined;
   const note = artifacts
     .filter((artifact) => artifact.kind === "note")
     .flatMap((artifact) => artifact.order.map((id) => plainText(cellValue(artifact.elements[id]?.value))))
@@ -394,8 +418,10 @@ function cellPayload(value: unknown): CellPayload | null {
   return null;
 }
 
+// Any stored object with a "value" key is a cell payload, including formatting-only ones
+// ({ value, numFmt } or { value, fontColor }) and reported gaps ({ value: null, status: "gap", ... }).
 function cellValue(value: unknown): unknown {
-  return cellPayload(value)?.value ?? value;
+  return isRecord(value) && "value" in value ? value.value : value;
 }
 
 function plainText(value: unknown): string {
