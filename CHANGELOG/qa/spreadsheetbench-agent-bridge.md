@@ -22,4 +22,7 @@ on a filled cell as a duplicate, so retrying at the re-read version cannot
 loop" and "creates a cell again after the agent cleared it, once it re-reads the
 version" (run for both write tools) fail on the code before this change;
 "creates a cell nobody has written only at version 0, and refuses a second
-create even when it holds 0" fails on it at the second create.
+create even when it holds 0" fails on it at the second create. "keeps versions
+per cell and decides filled by value while an agent lays out new cells" fails on
+it at the repeated creates; it also fails if the bridge takes a cell's version from
+other cells, or counts an empty string or `false` as an empty cell.

@@ -950,6 +950,70 @@ describe("SpreadsheetBench canonical NodeAgent bridge", () => {
     expect(emitted.getWorksheet("Model")!.getCell("D1").value).toBe(9);
   });
 
+  // An agent laying out new cells edits an input and creates cells in one batch, then repeats some
+  // creates. Versions are per cell, so the creates still go through at 0 after the edit; an empty
+  // string and false are values, so repeating their creates is a duplicate.
+  it("keeps versions per cell and decides filled by value while an agent lays out new cells", async () => {
+    const root = tempRoot();
+    // No cell addresses in the instruction: preflight requires a plan to cover every address named
+    // there, and the repeated creates below each preflight one cell.
+    const instruction = "Lay out the new input block next to the model and preserve every other cell.";
+    const task = await stagedTask(root, instruction);
+    const candidate = join(root, "output", "layout-new-cells.xlsx");
+    const layout = [
+      { elementId: "A2", value: 4 },
+      { elementId: "E1", value: "" },
+      { elementId: "E2", value: false },
+    ];
+    const verify = (operations: Array<Record<string, unknown>>, afterWrite: boolean): [string, Record<string, unknown>] =>
+      ["verify_workbook", { instruction, artifactId: "Model", afterWrite, operations }];
+    const createAgain = (operation: Record<string, unknown>): Array<[string, Record<string, unknown>]> => [
+      verify([operation], false),
+      ["write_locked_cell", { artifactId: "Model", ...operation, kind: "create", baseVersion: 1, reason: "add the cell again" }],
+    ];
+
+    const receipt = await runSpreadsheetBenchNodeAgentBridge({
+      agentManifestPath: task.agentManifest,
+      candidateWorkbookPath: candidate,
+      model: scriptedStepsModel("scripted-layout-new-cells", [
+        ["inspect_workbook", { instruction, artifactId: "Model", maxCells: 40 }],
+        verify(layout, false),
+        ["write_locked_cells", {
+          artifactId: "Model",
+          reason: "lay out the new cells",
+          ops: [layout[0], { ...layout[1], kind: "create" }, { ...layout[2], kind: "create" }],
+        }],
+        verify(layout, true),
+        ...createAgain({ elementId: "E1", value: "" }),
+        ...createAgain({ elementId: "E2", value: false }),
+      ]),
+      traceId: "trace_sbench_layout_new_cells",
+      maxSteps: 10,
+      now: () => 2_400,
+    });
+
+    const batch = receipt.frame.agentResult.trace.find((event) => event.tool === "write_locked_cells");
+    expect(batch?.result).toMatchObject({
+      ok: true,
+      results: [
+        { elementId: "A2", ok: true, version: 2 },
+        { elementId: "E1", ok: true, version: 1 },
+        { elementId: "E2", ok: true, version: 1 },
+      ],
+    });
+    const singles = receipt.frame.agentResult.trace.filter((event) => event.tool === "write_locked_cell");
+    expect(singles.map((write) => write.result)).toMatchObject([
+      { ok: false, error: "duplicate" },
+      { ok: false, error: "duplicate" },
+    ]);
+
+    const emitted = new ExcelJS.Workbook();
+    await emitted.xlsx.readFile(candidate);
+    const sheet = emitted.getWorksheet("Model")!;
+    expect(sheet.getCell("A2").value).toBe(4);
+    expect(sheet.getCell("E2").value).toBe(false);
+  });
+
   it("replays the live placeholder trace and fails closed without mutating the workbook", async () => {
     const root = tempRoot();
     const inputName = "01-Double Counting_input.xlsx";
