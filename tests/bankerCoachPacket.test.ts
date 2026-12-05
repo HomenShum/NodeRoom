@@ -721,8 +721,9 @@ describe("banker coach artifact packet", () => {
         { id: "rc_cardionova__company", value: "CardioNova" },
         { id: "rc_cardionova__summary", value: "CardioNova signed a second hospital system." },
         { id: "rc_fluxnova__company", value: "FluxNova" },
-        // The agent is still refreshing FluxNova's summary; its source reads verified all the same.
-        { id: "rc_fluxnova__summary", value: sourced("FluxNova automates startup treasury.", "FluxNova product page", "https://fluxnova.example/product", "running") },
+        // Was "running" (a refresh in progress) when a confident source read verified whatever the cell's
+        // status; a running cell now reads as needing review, which the next test covers.
+        { id: "rc_fluxnova__summary", value: sourced("FluxNova automates startup treasury.", "FluxNova product page", "https://fluxnova.example/product") },
         { id: "rc_fluxnova__funding", value: sourced("Series A, $12M.", "FluxNova funding announcement", "https://fluxnova.example/news") },
         { id: "rc_fluxnova__cash", value: "" },
         { id: "rc_fluxnova__runway", value: "" },
@@ -1016,5 +1017,159 @@ describe("banker coach artifact packet", () => {
     expect(demo.evidenceCards.at(-1)).toMatchObject({ label: "Agent wiki", status: "manual" });
     expect(demo.readiness).toEqual({ verified: 9, needsReview: 0, manual: 1, estimated: 0, readyForClientUse: false });
     expect(weakCue(demo)).toBe(`CardioNova has 1 weak evidence item(s). ${KEEP_REVIEW_ONLY}`);
+  });
+
+  it("reads a cell the agent is still refreshing, or one reporting an error, as needing review even with a confident source", async () => {
+    // A banker preparing CardioNova's partner review asks the agent to refresh CardioNova's figures. The
+    // agent marks a cell running while it works, keeping the figure it is replacing and its source, and a
+    // refresh can end with an error. Until the cell settles, the packet must not read client-ready on it.
+    const engine = new RoomEngine();
+    const { room, host } = engine.createRoom({ title: "Partner review", hostName: "Banker" });
+    const banker = { kind: "user" as const, id: host.id, name: "Banker" };
+    const sourced = (value: string, label: string, url: string): CellPayload => ({
+      value, status: "complete", confidence: 0.87,
+      evidence: [{ id: label, kind: "source", label, url, snippet: value, confidence: 0.88 }],
+    });
+    const settled: Record<string, CellPayload> = {
+      rc_cardionova__summary: sourced("CardioNova signed a second hospital system.", "CardioNova press release", "https://cardionova.example/press"),
+      rc_cardionova__cash: sourced("$1.5M cash", "CardioNova deck p.12", "https://cardionova.example/deck"),
+      rc_cardionova__funding: sourced("Seed, $4M.", "CardioNova funding announcement", "https://cardionova.example/news"),
+      rc_fluxnova__summary: sourced("FluxNova automates startup treasury.", "FluxNova product page", "https://fluxnova.example/product"),
+    };
+    const researchId = engine.createArtifact({
+      roomId: room.id, kind: "sheet", title: "Company research", by: banker,
+      seed: [
+        { id: "rc_cardionova__company", value: "CardioNova" },
+        { id: "rc_cardionova__status", value: "" },
+        { id: "rc_cardionova__summary", value: settled.rc_cardionova__summary },
+        { id: "rc_cardionova__cash", value: settled.rc_cardionova__cash },
+        { id: "rc_cardionova__funding", value: settled.rc_cardionova__funding },
+        { id: "rc_fluxnova__company", value: "FluxNova" },
+        { id: "rc_fluxnova__summary", value: settled.rc_fluxnova__summary },
+        { id: "rc_fluxnova__cash", value: "" },
+      ],
+    }).id;
+    let edits = 0;
+    const setCell = (elementId: string, value: CellPayload) => engine.applyEdit({
+      roomId: room.id, actor: banker,
+      op: { opId: `refresh-${++edits}`, artifactId: researchId, elementId, kind: "set", value, baseVersion: engine.getArtifact(researchId)!.elements[elementId].version },
+    });
+    const packet = () => buildBankerCoachPacket({ roomTitle: "Partner review", artifacts: engine.listArtifacts(room.id) });
+    const statusOf = (coach: ReturnType<typeof buildBankerCoachPacket>, elementId: string) =>
+      coach.evidenceCards.find((card) => card.targetElementId === elementId)?.status;
+    const READY = { verified: 3, needsReview: 0, manual: 0, estimated: 0, readyForClientUse: true };
+    const CASH_UNSETTLED = { verified: 2, needsReview: 1, manual: 0, estimated: 0, readyForClientUse: false };
+    const WEAK_QUESTION = "Which weak evidence cards can be tied to a source artifact, upload row, or public source?";
+
+    // Before any refresh: client-ready on CardioNova's three sources (FluxNova's page is set aside).
+    let coach = packet();
+    expect(coach.readiness).toEqual(READY);
+
+    // The agent starts refreshing the cash figure, keeping "$1.5M cash" and citing the deck. The card
+    // asks for review, the packet is not client-ready, and the coach says to verify before partner use.
+    setCell("rc_cardionova__cash", { ...settled.rc_cardionova__cash, status: "running" });
+    coach = packet();
+    expect(statusOf(coach, "rc_cardionova__cash")).toBe("needs_review");
+    expect(coach.readiness).toEqual(CASH_UNSETTLED);
+    expect(coach.cues.find((cue) => cue.id === "cue_verify_sources")?.evidenceIds
+      .map((id) => coach.evidenceCards.find((card) => card.id === id)?.label)).toEqual(["CardioNova deck p.12"]);
+    expect(coach.reviewUpdate.bullets).toContain("CardioNova has 3 evidence card(s): 2 verified, 1 requiring review.");
+    expect(coach.reviewUpdate.openQuestions).toContain(WEAK_QUESTION);
+
+    // Each way a refresh can stay unsettled (still running, or an error under any status) reads the same,
+    // whatever evidence the cell cites.
+    const unsettled: Array<[string, CellPayload]> = [
+      ["timed out while running", { ...settled.rc_cardionova__cash, status: "running", error: "Refresh timed out." }],
+      ["marked complete with an error", { ...settled.rc_cardionova__cash, error: "Deck page could not be re-read." }],
+      ["an error with no status", { ...settled.rc_cardionova__cash, status: undefined, error: "Source fetch failed." }],
+      ["stored empty with an error", { ...settled.rc_cardionova__cash, status: "empty", error: "Source fetch failed." }],
+      ["running with no figure yet", { ...settled.rc_cardionova__cash, value: null, status: "running" }],
+      ["running, a computed figure", {
+        ...settled.rc_cardionova__cash, status: "running",
+        evidence: [{ id: "cash-calc", kind: "computed", label: "Cash from the deck's ledger", confidence: 0.9 }],
+      }],
+      ["running, citing a source sealed with a fetch receipt", {
+        ...settled.rc_cardionova__cash, status: "running",
+        evidence: [{ ...settled.rc_cardionova__cash.evidence![0]!, verifiedAt: 1_765_000_000_000, contentDigest: "a".repeat(64) }],
+      }],
+      ["running, citing an uploaded deck", {
+        ...settled.rc_cardionova__cash, status: "running",
+        evidence: [{ id: "deck-row", kind: "upload", label: "CardioNova deck p.12", sheetName: "Deck", row: 12, column: "B", confidence: 1 }],
+      }],
+    ];
+    for (const [how, payload] of unsettled) {
+      setCell("rc_cardionova__cash", payload);
+      expect(packet().readiness, how).toEqual(CASH_UNSETTLED);
+    }
+
+    // The refresh settles: client-ready again. An empty error field reports no error.
+    setCell("rc_cardionova__cash", { ...settled.rc_cardionova__cash, error: "" });
+    expect(packet().readiness).toEqual(READY);
+
+    // Whichever of CardioNova's cells is being refreshed, the packet waits for it.
+    for (const elementId of ["rc_cardionova__summary", "rc_cardionova__cash", "rc_cardionova__funding"]) {
+      setCell(elementId, { ...settled[elementId], status: "running" });
+      expect(packet().readiness, elementId).toEqual({ verified: 2, needsReview: 1, manual: 0, estimated: 0, readyForClientUse: false });
+      setCell(elementId, settled[elementId]);
+      expect(packet().readiness, elementId).toEqual(READY);
+    }
+
+    // The agent's marker on the row, written with its own note, stays a manual item to review; written
+    // with a source, it needs review. Either way the packet is not client-ready while the row is refreshed.
+    setCell("rc_cardionova__status", { value: "Refreshing", status: "running", evidence: searchNote("Agent started research.") as CellPayload["evidence"] });
+    expect(packet().readiness).toEqual({ verified: 3, needsReview: 0, manual: 1, estimated: 0, readyForClientUse: false });
+    setCell("rc_cardionova__status", { ...sourced("Refreshing", "CardioNova site", "https://cardionova.example"), status: "running" });
+    expect(packet().readiness).toEqual({ verified: 3, needsReview: 1, manual: 0, estimated: 0, readyForClientUse: false });
+    setCell("rc_cardionova__status", { ...sourced("Refreshed", "CardioNova site", "https://cardionova.example") });
+    expect(packet().readiness).toEqual({ verified: 4, needsReview: 0, manual: 0, estimated: 0, readyForClientUse: true });
+
+    // FluxNova's row being refreshed, or reporting an error, counts for CardioNova, like any FluxNova card
+    // that needs review: a row naming the company differently may be this company. Once FluxNova's refresh
+    // settles it is set aside.
+    setCell("rc_fluxnova__summary", { ...settled.rc_fluxnova__summary, status: "running" });
+    coach = packet();
+    expect(statusOf(coach, "rc_fluxnova__summary")).toBe("needs_review");
+    expect(coach.readiness).toEqual({ verified: 4, needsReview: 1, manual: 0, estimated: 0, readyForClientUse: false });
+    setCell("rc_fluxnova__summary", { ...settled.rc_fluxnova__summary, error: "Product page could not be re-read." });
+    expect(packet().readiness).toEqual({ verified: 4, needsReview: 1, manual: 0, estimated: 0, readyForClientUse: false });
+    setCell("rc_fluxnova__summary", settled.rc_fluxnova__summary);
+    expect(packet().readiness).toEqual({ verified: 4, needsReview: 0, manual: 0, estimated: 0, readyForClientUse: true });
+    // A settled FluxNova cell is set aside whatever else its status says: here a blank cash cell from an
+    // uploaded file, which the upload stores as "empty" with its file row as evidence.
+    setCell("rc_fluxnova__cash", {
+      value: "", status: "empty", confidence: 1,
+      evidence: [{ id: "flux-cash-row", kind: "upload", label: "portfolio.csv", sheetName: "portfolio", row: 3, column: "C", confidence: 1 }],
+    });
+    coach = packet();
+    expect(statusOf(coach, "rc_fluxnova__cash")).toBe("verified");
+    expect(coach.readiness).toEqual({ verified: 4, needsReview: 0, manual: 0, estimated: 0, readyForClientUse: true });
+
+    // A blank cell in an uploaded file is stored as "empty", not running: an upload with a blank cell is
+    // still client-ready on its rows.
+    const uploadRoom = engine.createRoom({ title: "Upload", hostName: "Banker" });
+    const upload = spreadsheetArtifactFromRows({
+      fileName: "cardionova-financials.csv", mimeType: "text/csv", size: 80,
+      rows: [["Metric", "Value"], ["Cash", "$1.5M"], ["Burn", ""]],
+    });
+    engine.createArtifact({
+      roomId: uploadRoom.room.id, kind: upload.kind, title: upload.title, by: { kind: "user", id: uploadRoom.host.id, name: "Banker" }, seed: upload.seed,
+    });
+    const uploaded = buildBankerCoachPacket({ roomTitle: "Upload", artifacts: engine.listArtifacts(uploadRoom.room.id) });
+    expect(engine.getArtifact(uploaded.evidenceCards[3]!.targetArtifactId!)!.elements["u2__value"].value).toMatchObject({ status: "empty" });
+    expect(statusOf(uploaded, "u2__value")).toBe("verified");
+    expect(uploaded.readiness).toEqual({ verified: 4, needsReview: 0, manual: 0, estimated: 0, readyForClientUse: true });
+
+    // Through the agent's own write tool, in the demo room: a refresh of CardioNova's summary that the
+    // agent marks running, citing the product page with high confidence, is stored as running and its
+    // card needs review.
+    const { engine: demoEngine, demo, write, packet: demoPacket } = coachRoom();
+    await write("write_locked_cell_result", {
+      elementId: "rc_cardionova__summary", artifactId: demo.researchId,
+      value: "CardioNova automates hospital intake triage.", status: "running",
+      evidence: [{ kind: "source", label: "CardioNova product page", url: "https://cardionova.example/product", snippet: "AI triage for hospital intake.", confidence: 0.9 }],
+      reason: "refresh summary",
+    });
+    expect(demoEngine.getArtifact(demo.researchId)!.elements["rc_cardionova__summary"].value).toMatchObject({ status: "running" });
+    expect(statusOf(demoPacket(), "rc_cardionova__summary")).toBe("needs_review");
   });
 });

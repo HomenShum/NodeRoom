@@ -132,8 +132,9 @@ export function buildBankerCoachPacket(input: {
 // the review update). A verified card read from another company's row (its `company` or uploaded
 // "Company Name" cell names another company) says nothing about this company and is set aside. Every
 // other card counts, as before: the company's own, those naming no company, and those that need review
-// wherever they sit, since a row naming the company differently ("CardioNova Inc.") may be this company
-// and setting its unconfirmed figure aside would turn the packet client-ready. The cards that count are
+// (a cell still running or carrying an error among them) wherever they sit, since a row naming the
+// company differently ("CardioNova Inc.") may be this company and setting its unconfirmed figure aside
+// would turn the packet client-ready. The cards that count are
 // picked first under the card limit, in room order, so set-aside cards cannot push them out, and every
 // card among the room's first ten (nine beside the Agent wiki) that counts is still counted; set-aside
 // cards fill what is left. The cards keep their order in the room. When every card is set aside, a
@@ -489,6 +490,9 @@ function parseRunwayMonths(value: string): number | undefined {
 function statusFromPayload(payload: CellPayload, evidence: CellEvidence): EvidenceCardStatus {
   if (payload.status === "needs_review" || payload.status === "gap" || payload.status === "failed") return "needs_review";
   if (evidence.kind === "manual") return "manual";
+  // A cell the agent is still refreshing, or one carrying an error, is not settled: a confident source
+  // does not make it verified, as buildRunwayMilestones already reads such a runway or status cell.
+  if (payload.status === "running" || payload.error) return "needs_review";
   const confidence = evidence.confidence ?? payload.confidence ?? 0.72;
   return confidence >= 0.75 ? "verified" : "needs_review";
 }

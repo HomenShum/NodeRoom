@@ -1,5 +1,88 @@
 # BankerCoachPacket
 
+## 2026-12-05 — Read a cell the agent is still refreshing, or one reporting an error, as needing review
+
+A banker preparing CardioNova's partner review asks the agent to refresh
+CardioNova's cash figure. While it works, the agent marks the cell running,
+keeping the figure it is replacing ("$1.5M cash") and the deck it cites; a
+refresh that times out or cannot re-read its source leaves the cell running, or
+marks it with an error, and nothing resets it. The packet read that cell as
+verified whenever its source was confident (0.75 or more): the evidence card
+said verified, the packet read client-ready, the coach panel and trace surface
+showed "verified", the Coach tab gave no "Verify before partner use" cue, and
+the review update counted it among the verified cards. The banker could approve a
+draft citing a figure the agent itself had marked as unsettled. The packet's
+runway rows already read a running or errored runway or status cell as
+unconfirmed (not their cash or burn cells, which this change leaves alone); its
+evidence cards did not.
+
+Now a cell whose status is running, or which carries an error, reads as needing
+review whatever its source's confidence (`statusFromPayload`): its card asks for
+review, the packet is not client-ready, the coach says to verify before partner
+use, and the review update counts it as requiring review and asks which weak
+cards can be tied to a source. Once the refresh settles (the cell is rewritten
+complete without an error) the packet reads as before. The agent's own note on
+a running cell stays a manual item, as before. An empty error field is not an
+error. A blank cell in an uploaded file is stored as "empty", not running, and
+still reads verified on its file row.
+
+A FluxNova cell being refreshed now counts toward CardioNova's packet, as any
+FluxNova card needing review already did: a row naming the company differently
+("CardioNova Inc.") may be this company. So while another company's row is
+being refreshed, or reports an error, the packet reads in review when that
+cell is among the cards it reads, and the "No source-backed evidence" stand-in
+card is not added, since that card counts.
+
+Not changed here:
+
+- A running or errored cell competes in room order for the evidence list's ten
+  places (nine beside the Agent wiki), like any card needing review: one past
+  the limit is not read and does not hold the packet in review; one earlier in
+  the room can push a later card of the company's own past the limit, or, when
+  it cites the Agent wiki, take the place of the wiki's manual item, as a
+  FluxNova card needing review already could.
+- A running cell with no evidence yet still makes no card, as before.
+- A row whose status cell holds the plain text "running" or "enriching" (not a
+  reported cell) does not mark the row's other cells as unsettled; no seeded or
+  scripted path writes that over stale findings today.
+- The sheet's own colouring, the mobile evidence sheet and the Work Artifacts
+  panel judge cells by their own rules, so a running cell with a confident
+  source can still look verified there.
+
+Evidence: `tests/bankerCoachPacket.test.ts`, "reads a cell the agent is still
+refreshing, or one reporting an error, as needing review even with a confident
+source": a portfolio room where CardioNova is client-ready on three sources,
+then its cash figure is refreshed (running with the old figure kept), then the
+refresh stays unsettled in each way the agent can report (running with an
+error, complete with an error, an error with no status, stored empty with an
+error, running with no figure yet, running with a computed figure, running
+while citing an uploaded deck or a source sealed with a fetch receipt), then
+settles (with an empty error field); each of CardioNova's three cells
+refreshed in turn; the agent's row marker written with its own note and with a
+source; FluxNova's row refreshed, reporting an error, and settled, then a blank
+FluxNova cell from an uploaded file (stored "empty") still set aside;
+an uploaded file with a blank cell; and a refresh written through the agent's
+`write_locked_cell_result` tool in the demo room. It fails on the previous
+code. The previous change's test kept FluxNova's summary running, pinning the
+old reading; it is now complete there, and the running case is in this test.
+Of seventeen broken versions of the change (listed in the commit message), run
+with a one-off script not kept in the repo, all fail it; the previous change's
+broken versions give the same result as before. A one-off comparison on 15,000
+generated rooms, 9,407 of them with a running or errored cell carrying
+evidence, found no room where this change reads client-ready and the previous
+code did not, none where it shows a running or errored cell as verified, and
+no difference in any room without such a cell; 1,129 rooms no longer read
+client-ready, each with a running or errored card asking for review. In 5
+rooms it shows one fewer item to review: every counted card there, before and
+after, asks for review, the list is at its limit, and a running or errored
+card citing the Agent wiki now stands for the wiki, so the wiki's manual item
+is not added. The six in-memory seeded rooms render the identical packet
+before and after. The full suite passes except one SpreadsheetBench bridge
+test, which drives the desktop Excel app on Windows, does not import the
+packet, and fails intermittently on the machine that ran it (once on an
+expired Excel license, once on a 30-second timeout; run on its own it passed
+once and failed twice).
+
 ## 2026-12-05 — Keep other companies' verified sources from making a packet client-ready, and read the cards that count first
 
 A banker preparing a company's review reads its coach packet in several
