@@ -23,9 +23,12 @@ whose only flags are such refusals gets the verdict `refused` instead of
 `needs_review`, so the host is not sent to an empty review queue; its activity row
 still shows as an error, since the create was refused. The merge trace puts the
 count beside the verdict ("Smart-merge (refused, N already existed): …"), so it
-stays within the first 69 characters, the part the room activity panel shows, at
-any count. A create or edit whose value is already there counts as merged without
-writing anything, so it no longer bumps the artifact version.
+stays within the first 69 characters at any count; the room activity panel cuts a
+summary longer than 72 characters to those 69. A create whose value is already
+there, or an edit whose value someone else wrote while the draft waited, counts
+as merged without writing anything, so it no longer bumps the artifact version.
+An edit at the current version that repeats the current value is still written,
+as before.
 
 How the refusal reaches people and agents: the host's review messages
 (`proposalReviewFeedbackMessage` in `src/ui/workArtifacts/ProposalReviewCenter.tsx`
@@ -42,7 +45,7 @@ live room's agent actually uses (`src/nodeagent/skills/spreadsheet/cellMutator.t
 **Commit**: this commit. **Author**: Claude Code session for Homen Shum.
 
 **Evidence**: `tests/convexSemanticRebase.test.ts` ("Convex create never overwrites an existing element",
-including "refuses a blocked draft's creates on an existing cell when the lock lifts, and files no proposal"
+including "refuses a blocked draft's creates on an existing cell when the lock lifts, and files no proposal",
 "still sends a draft to review when a real conflict sits beside a refused create",
 "keeps the refusal readable in the activity panel when a large draft's counts have two digits"
 and "leaves the artifact version alone when a blocked draft's edit matches what the lock holder wrote"),

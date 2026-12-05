@@ -229,8 +229,8 @@ export async function mergeBlockedDrafts(ctx: MutationCtx, roomId: Id<"rooms">, 
       }
     }
     const note = d.author.scope === "private" ? "[private draft]" : d.note;
-    // Beside the verdict, not after the counts: the room activity panel shows only a summary's first
-    // 69 characters (compactTraceSummary), and longer counts would push it out of view.
+    // Beside the verdict, not after the counts: the room activity panel cuts a summary longer than 72
+    // characters to its first 69 (compactTraceSummary), and longer counts would push it out of view.
     const existed = dups ? `, ${dups} already existed` : "";
     await ctx.db.insert("traces", { roomId, ts: now, actor: d.author, type: conflicts.length ? "draft_conflict" : "draft_merged", summary: `Smart-merge (${verdict}${existed}): ${applied.length} applied, ${conflicts.length} flagged — ${note}`, detail: `smart_merge · ${applied.length} applied, ${conflicts.length} flagged${dups ? `, ${dups} already existed, not replaced` : ""} → ${verdict}` });
     results.push({ draftId: d._id, verdict, applied: applied.length, conflicts: conflicts.length, proposalIds });

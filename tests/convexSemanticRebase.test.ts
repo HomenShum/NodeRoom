@@ -527,10 +527,11 @@ describe("Convex create never overwrites an existing element", () => {
     expect(merge?.summary).toMatch(/^Smart-merge \(needs_review, 1 already existed\): 0 applied, 2 flagged — /);
   });
 
-  // Persona: a long agent run is blocked by Homen's lock and drafts a dozen new cells, ten edits to a
-  // cell Homen changed meanwhile, and eleven creates of ids that exist. The room activity panel shows
-  // only a summary's first 69 characters (compactTraceSummary in src/ui/panels/Artifact.tsx), so the
-  // refusal must still be readable there when every count has two digits.
+  // Persona: Homen reads the room activity panel after a large blocked draft merges: a dozen new cells,
+  // ten edits to a cell Homen changed meanwhile, and eleven creates of ids that exist. No live room
+  // drafts a create today (ConvexRoomTools.createDraft sends "set"), but the draft validator accepts
+  // one. The panel cuts a summary longer than 72 characters to its first 69 (compactTraceSummary in
+  // src/ui/panels/Artifact.tsx), so the refusal must fit there when every count has two digits.
   it("keeps the refusal readable in the activity panel when a large draft's counts have two digits", async () => {
     const t = convexTest(schema, modules);
     const s = await seedRoom(t);
