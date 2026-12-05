@@ -497,7 +497,7 @@ describe("Convex create never overwrites an existing element", () => {
     // The one "applied" op was a value already there: nothing was written, so the artifact did not change.
     expect(after.artifactVersion).toBe(before.artifactVersion);
     const merge = (await t.run((ctx) => ctx.db.query("traces").collect())).find((trace) => trace.type === "draft_conflict");
-    expect(merge?.summary).toMatch(/^Smart-merge \(refused\): 1 applied, 2 flagged \(2 already existed\) — /);
+    expect(merge?.summary).toMatch(/^Smart-merge \(refused, 2 already existed\): 1 applied, 2 flagged — /);
     expect(merge?.detail).toBe("smart_merge · 1 applied, 2 flagged, 2 already existed, not replaced → refused");
   });
 
@@ -524,10 +524,67 @@ describe("Convex create never overwrites an existing element", () => {
     expect(released.merged[0]).toMatchObject({ verdict: "needs_review", applied: 0, conflicts: 2 });
     expect(released.merged[0].proposalIds).toHaveLength(1);
     const merge = (await t.run((ctx) => ctx.db.query("traces").collect())).find((trace) => trace.type === "draft_conflict");
-    expect(merge?.summary).toMatch(/^Smart-merge \(needs_review\): 0 applied, 2 flagged \(1 already existed\) — /);
-    // The room activity panel shows only a summary's first 69 characters (compactTraceSummary in
-    // src/ui/panels/Artifact.tsx), so the explanation must end before the draft's note starts.
-    expect(merge!.summary.indexOf(" — ")).toBeLessThanOrEqual(69);
+    expect(merge?.summary).toMatch(/^Smart-merge \(needs_review, 1 already existed\): 0 applied, 2 flagged — /);
+  });
+
+  // Persona: a long agent run is blocked by Homen's lock and drafts a dozen new cells, ten edits to a
+  // cell Homen changed meanwhile, and eleven creates of ids that exist. The room activity panel shows
+  // only a summary's first 69 characters (compactTraceSummary in src/ui/panels/Artifact.tsx), so the
+  // refusal must still be readable there when every count has two digits.
+  it("keeps the refusal readable in the activity panel when a large draft's counts have two digits", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seedRoom(t);
+    const lock = await t.mutation(internal.locks.proposeLock, { roomId: s.roomId, artifactId: s.artifactId, elementIds: [CELL], holder: s.hostActor, sessionId: "host-session", reason: "human review" });
+    if (!lock.ok) throw new Error("expected lock");
+    const op = (opId: string, elementId: string, kind: "create" | "set", value: string, baseVersion: number) => ({ opId, artifactId: String(s.artifactId), elementId, kind, value, baseVersion });
+    await t.mutation(internal.drafts.createDraft, {
+      roomId: s.roomId,
+      artifactId: s.artifactId,
+      author: AGENT,
+      blockedByLockId: String(lock.lockId),
+      note: "agent blocked draft",
+      ops: [
+        ...Array.from({ length: 12 }, (_, i) => op(`new-${i}`, `r_new${i}__note`, "create", `new ${i}`, 0)),
+        ...Array.from({ length: 10 }, (_, i) => op(`stale-${i}`, CELL, "set", `+${i}.0% agent`, 0)),
+        ...Array.from({ length: 11 }, (_, i) => op(`dup-${i}`, CELL, "create", `dup ${i}`, 0)),
+      ],
+    });
+
+    const released = await t.mutation(internal.locks.releaseLock, { lockId: lock.lockId, actor: s.hostActor });
+    expect(released.merged[0]).toMatchObject({ verdict: "needs_review", applied: 12, conflicts: 21 });
+    expect(released.merged[0].proposalIds).toHaveLength(10); // the edits only; refused creates file nothing
+    const merge = (await t.run((ctx) => ctx.db.query("traces").collect())).find((trace) => trace.type === "draft_conflict");
+    expect(merge?.summary).toMatch(/^Smart-merge \(needs_review, 11 already existed\): 12 applied, 21 flagged — /);
+    expect(merge!.summary.indexOf("already existed)") + "already existed)".length).toBeLessThanOrEqual(69);
+  });
+
+  // Persona: the agent drafts a value for a cell while Homen's lock blocks it, and Homen types the same
+  // value meanwhile. The draft's edit is already there, so the merge writes nothing and must not change
+  // the artifact version (a version-checked write such as setting columns would see a phantom change).
+  it("leaves the artifact version alone when a blocked draft's edit matches what the lock holder wrote", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seedRoom(t);
+    const lock = await t.mutation(internal.locks.proposeLock, { roomId: s.roomId, artifactId: s.artifactId, elementIds: [CELL], holder: s.hostActor, sessionId: "host-session", reason: "human review" });
+    if (!lock.ok) throw new Error("expected lock");
+    await t.mutation(internal.drafts.createDraft, {
+      roomId: s.roomId,
+      artifactId: s.artifactId,
+      author: AGENT,
+      blockedByLockId: String(lock.lockId),
+      note: "agent blocked draft",
+      ops: [{ opId: "same-as-host", artifactId: String(s.artifactId), elementId: CELL, kind: "set", value: "+5.0% agent", baseVersion: 1 }],
+    });
+    const hostWrite = await t.mutation(api.artifacts.applyCellEdit, { roomId: s.roomId, artifactId: s.artifactId, elementId: CELL, kind: "set", value: "+5.0% agent", baseVersion: 1, proof: s.hostProof });
+    expect(hostWrite).toMatchObject({ ok: true });
+    const before = await snapshot(t, s.artifactId);
+    expect(before.element).toMatchObject({ value: "+5.0% agent", version: 2 });
+
+    const released = await t.mutation(internal.locks.releaseLock, { lockId: lock.lockId, actor: s.hostActor });
+    expect(released.merged[0]).toMatchObject({ verdict: "clean", applied: 1, conflicts: 0 });
+
+    const after = await snapshot(t, s.artifactId);
+    expect(after.element).toEqual(before.element);
+    expect(after.artifactVersion).toBe(before.artifactVersion);
   });
 
   // Persona: Dev holds a lock on a cell while the agent's blocked draft "creates" it with the value it
@@ -588,7 +645,7 @@ describe("Convex create never overwrites an existing element", () => {
     expect(after.proposals).toBe(0);
     const traces = await t.run((ctx) => ctx.db.query("traces").collect());
     const merge = traces.find((trace) => trace.type === "draft_conflict");
-    expect(merge?.summary).toMatch(/^Smart-merge \(refused\): 0 applied, 1 flagged \(1 already existed\) — /);
+    expect(merge?.summary).toMatch(/^Smart-merge \(refused, 1 already existed\): 0 applied, 1 flagged — /);
     expect(merge?.detail).toBe("smart_merge · 0 applied, 1 flagged, 1 already existed, not replaced → refused");
   });
 
