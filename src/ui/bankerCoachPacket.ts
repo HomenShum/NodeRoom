@@ -78,8 +78,7 @@ export function buildBankerCoachPacket(input: {
   const firstCompanyName = firstCompany(input.artifacts);
   const company = firstCompanyName ?? "Selected company";
   const claim = firstClaim(input.artifacts, firstCompanyName) ?? "Diligence packet pending source verification, runway assumptions, and review handoff.";
-  const { rows: runwayMilestones, agentUnconfirmed } = buildRunwayMilestones(input.artifacts);
-  const runwayMonths = runwayMilestones.map((row) => parseRunwayMonths(row.runway)).find((value) => value !== undefined);
+  const { rows: runwayMilestones, agentUnconfirmed, runwayMonths } = buildRunwayMilestones(input.artifacts, firstCompanyName);
   const evidenceCards = buildCoachEvidenceCards(input.artifacts);
   const readiness = summarizeReadiness(evidenceCards);
   const cues = generateBankerCoachCues({
@@ -269,25 +268,45 @@ function fallbackEvidenceForArtifact(artifact: Artifact): { input: EvidenceCardI
 // gap; needs_review or running, an error, or no value at all (null) makes it at least needs review.
 // A reported complete or empty with a value adds nothing: upload parsers stamp every parsed cell with
 // one of them, store a blank cell as "", and never set an error.
-function buildRunwayMilestones(artifacts: Artifact[]): { rows: RunwayMilestonePreview[]; agentUnconfirmed: boolean } {
+//
+// The runway cue reads "<company> has N months of runway". It takes the first runway figure in the
+// packet company's own rows (in any row when no company is named) and quotes it, unless that runway
+// cell itself says the figure is not established: its text opens with "Gap" or "Unknown" and then a
+// colon, a dash, or a hyphen after a space, as the room's own placeholders do ("Gap: needs sourced
+// cash and burn"), or the agent reported it as a gap or failed. Then it quotes nothing rather than a
+// later row, which may be an older snapshot or another scenario. Words later in the text ("needs a
+// bridge round", "funding gap: $2M"), names such as "Gap-Bridge Bio runway: 6.3 months", and a gap in
+// the status cell do not count; the review update still asks the sourcing question for that row.
+function buildRunwayMilestones(artifacts: Artifact[], packetCompany: string | undefined): { rows: RunwayMilestonePreview[]; agentUnconfirmed: boolean; runwayMonths?: number } {
   const runway = artifacts.find((artifact) => /runway|milestone/i.test(artifact.title));
   if (!runway) return { rows: [], agentUnconfirmed: false };
   let agentUnconfirmed = false;
+  let runwayMonths: number | undefined;
+  let figureRead = false;
   const rows = rowIds(runway).map((rowId): RunwayMilestonePreview => {
     const runwayText = textAt(runway, rowId, "runway") || "Gap: runway not computed";
     const statusText = textAt(runway, rowId, "status");
-    const reports = ["runway", "status"]
-      .map((col) => runway.elements[`${rowId}__${col}`]?.value)
-      .filter((value): value is Record<string, unknown> => isRecord(value) && "value" in value && ("status" in value || "error" in value));
+    const [runwayReport, statusReport] = ["runway", "status"].map((col) => {
+      const value = runway.elements[`${rowId}__${col}`]?.value;
+      return isRecord(value) && "value" in value && ("status" in value || "error" in value) ? value : undefined;
+    });
+    const reports = [runwayReport, statusReport].filter((report): report is Record<string, unknown> => !!report);
     const missing = reports.some((r) => r.status === "gap" || r.status === "failed" || (!!r.error && plainText(r.value).trim() === ""));
     const unconfirmed = reports.some((r) => r.status === "needs_review" || r.status === "running" || !!r.error || r.value == null);
     if (unconfirmed) agentUnconfirmed = true;
     const status: RunwayMilestonePreview["status"] =
       missing || /gap|unknown|needs/i.test(`${runwayText} ${statusText}`) ? "gap"
         : unconfirmed || /review/i.test(statusText) ? "needs_review" : "verified";
+    const company = companyOf(runway, rowId);
+    const months = parseRunwayMonths(runwayText);
+    if (!figureRead && months !== undefined && (!packetCompany || company === packetCompany)) {
+      figureRead = true;
+      const inDoubt = /^\s*(?:gap|unknown)(?:\s*[:–—]|\s+-)/i.test(runwayText) || runwayReport?.status === "gap" || runwayReport?.status === "failed";
+      if (!inDoubt) runwayMonths = months;
+    }
     return {
       id: rowId,
-      company: textAt(runway, rowId, "company") || rowId,
+      company: company || rowId,
       cash: textAt(runway, rowId, "cash") || "Unknown",
       burn: textAt(runway, rowId, "burn") || "Unknown",
       runway: runwayText,
@@ -297,7 +316,7 @@ function buildRunwayMilestones(artifacts: Artifact[]): { rows: RunwayMilestonePr
       sourceCellIds: ["cash", "burn", "runway", "status", "milestones"].map((col) => `${rowId}__${col}`),
     };
   });
-  return { rows, agentUnconfirmed };
+  return { rows, agentUnconfirmed, runwayMonths };
 }
 
 function materialChangesFor(input: {
@@ -363,7 +382,7 @@ function firstClaim(artifacts: Artifact[], company: string | undefined): string 
         // Only the packet company's own rows (a "Company" or uploaded "Company Name" column): another
         // company's finding must not read as its claim.
         const rowId = elementId.slice(0, -suffix.length);
-        if (company && (textAt(artifact, rowId, "company") || textAt(artifact, rowId, "company_name")) !== company) continue;
+        if (company && companyOf(artifact, rowId) !== company) continue;
         const value = plainText(cellValue(artifact.elements[elementId]?.value)).trim();
         if (value) return value;
       }
@@ -378,6 +397,11 @@ function firstClaim(artifacts: Artifact[], company: string | undefined): string 
     .map(stripHtml)
     .find((text) => text.length > 20);
   return note?.slice(0, 220);
+}
+
+// A row's company: its `company` cell, or an uploaded "Company Name" cell.
+function companyOf(artifact: Artifact, rowId: string): string {
+  return textAt(artifact, rowId, "company") || textAt(artifact, rowId, "company_name");
 }
 
 function textAt(artifact: Artifact, rowId: string, col: string): string {
