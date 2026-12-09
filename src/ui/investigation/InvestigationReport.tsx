@@ -74,7 +74,21 @@ function investigationTrustSummary(workspace: InvestigationWorkspaceV1) {
     verifiedSourceRefCount: sourceRefs.filter((source) => source.verificationStatus === "verified").length,
     supportedClaimCount,
     reviewRequiredClaimCount: staleClaimCount + needsReviewClaimCount,
+    // Research fields the plan still has to research (no claim, or a blank claim without a verified source).
+    missingFieldCount: workspace.plan?.framePlan.summary.cachePolicyCounts.missing_research_now ?? 0,
   };
+}
+
+const BLANK_CLAIM_LABELS: Record<string, string> = { gap: "Gap", failed: "Failed", needs_review: "Needs review" };
+
+// A blank claim has no value to show; say what the research agent reported instead, so a gap (a negative finding)
+// reads differently from a failed search (no finding).
+function BlankClaimReason({ claim }: { claim: { fieldStatus?: string; reason?: string } }): ReactElement {
+  return (
+    <em data-field-status={claim.fieldStatus}>
+      {BLANK_CLAIM_LABELS[claim.fieldStatus ?? ""] ?? "No value"}: {claim.reason ?? "no reason recorded."}
+    </em>
+  );
 }
 
 type InvestigationRuntimeMachineState =
@@ -98,10 +112,8 @@ function runtimeMachineState(workspace: InvestigationWorkspaceV1): Investigation
 function evidenceMachineState(
   trust: ReturnType<typeof investigationTrustSummary>,
 ): "empty" | "pending_review" | "partial" | "supported" {
-  if (trust.reviewRequiredClaimCount > 0) {
-    return trust.supportedClaimCount > 0 ? "partial" : "pending_review";
-  }
-  return trust.supportedClaimCount > 0 ? "supported" : "empty";
+  if (trust.supportedClaimCount === 0) return trust.reviewRequiredClaimCount > 0 ? "pending_review" : "empty";
+  return trust.reviewRequiredClaimCount > 0 || trust.missingFieldCount > 0 ? "partial" : "supported";
 }
 
 function workspaceDisplayStatus(
@@ -132,9 +144,10 @@ function workspaceDisplayStatus(
       ? { label: "Plan ready · evidence partial", tone: "review" }
       : { label: "Plan ready · evidence pending", tone: "review" };
   }
-  return trust.supportedClaimCount > 0
-    ? { label: "Plan ready · evidence supported", tone: "ready" }
-    : { label: "Plan ready · no claims", tone: "review" };
+  if (trust.supportedClaimCount === 0) return { label: "Plan ready · no claims", tone: "review" };
+  return trust.missingFieldCount > 0
+    ? { label: "Plan ready · evidence incomplete", tone: "review" }
+    : { label: "Plan ready · evidence supported", tone: "ready" };
 }
 
 function downloadResearchPack(workspace: InvestigationWorkspaceV1): void {
@@ -341,7 +354,7 @@ function ResearchPackPanel({ workspace }: { workspace: InvestigationWorkspaceV1 
               {pack.claims.map((claim) => (
                 <tr key={claim.claimId}>
                   <td>{claim.entityLabel}</td>
-                  <td><span>{readable(claim.field)}</span><strong>{claim.value}</strong></td>
+                  <td><span>{readable(claim.field)}</span>{claim.value === "" ? <BlankClaimReason claim={claim} /> : <strong>{claim.value}</strong>}</td>
                   <td><span className="nr-investigation-status" data-tone={claim.status === "supported" ? "ready" : "review"}>{claim.status === "supported" ? `${claim.sourceRefIds.length} verified ref${claim.sourceRefIds.length === 1 ? "" : "s"}` : claim.status === "stale" ? "Stale verified ref" : "Needs review"}</span></td>
                 </tr>
               ))}
@@ -398,7 +411,7 @@ function TeachingCasePanel({ workspace }: { workspace: InvestigationWorkspaceV1 
         {teachingCase.evidenceCards.map((card) => (
           <article key={card.claimId}>
             <span>{card.label}</span>
-            <strong>{card.value}</strong>
+            {card.value === "" ? <BlankClaimReason claim={card} /> : <strong>{card.value}</strong>}
             <small data-status={card.status}>{card.status === "supported" ? `${card.sourceCount} verified ref${card.sourceCount === 1 ? "" : "s"}` : card.status === "stale" ? "Refresh verified ref" : "Hold for review"}</small>
           </article>
         ))}

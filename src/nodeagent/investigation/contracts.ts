@@ -59,6 +59,8 @@ export interface AnalysisDatasetRowV1 {
   fieldVersions: Record<string, number>;
   fieldStatuses: Record<string, string>;
   fieldConfidence: Record<string, number>;
+  // The reason the research agent gave for a field it could not support (the cell payload's `error`).
+  fieldErrors: Record<string, string>;
   fieldSourceRefIds: Record<string, string[]>;
   sourceRefs: InvestigationSourceRefV1[];
   updatedAt: number;
@@ -211,6 +213,9 @@ export interface ResearchPackClaimV1 {
   sourceRefIds: string[];
   status: "supported" | "stale" | "needs_review";
   confidence?: number;
+  // Blank claims only: the outcome the research agent reported (gap, failed or needs_review) and its reason, if it gave one.
+  fieldStatus?: string;
+  reason?: string;
 }
 
 export interface ResearchPackV1 {
@@ -432,6 +437,8 @@ export interface TeachingCaseV1 {
     value: string;
     sourceCount: number;
     status: ResearchPackClaimV1["status"];
+    fieldStatus?: string;
+    reason?: string;
   }>;
   openQuestions: string[];
   learningObjectives: string[];
