@@ -1,5 +1,59 @@
 # Investigation analysis dataset (src/nodeagent/investigation/workspace.ts)
 
+## 2026-12-09 — Keep the report out of the ready tone while research is missing, and show why a field is blank
+
+An analyst reads the Investigation report to decide whether a company's research
+is ready for diligence. Three things could mislead them:
+
+- The header counted research-pack claims only. A research field with no claim
+  (a plain empty cell, a formatted blank cell, or a blank cell marked `running`,
+  `empty`, `stale`, or `complete` with a verified source) did not count, so a
+  sheet whose other claims were supported read "Plan ready · evidence supported"
+  in the ready tone while the teaching case asked to resolve the gap. The header
+  now also counts the fields the plan still has to research (facets planned
+  `missing_research_now`) and reads "Plan ready · evidence incomplete" in the
+  review tone; the report's `data-evidence-state` reads `partial` instead of
+  `supported`.
+- A blank claim (a field the research agent reported as `gap`, `failed` or
+  `needs_review` with no value) showed only an empty value and "Needs review",
+  so a gap (a negative finding) and a failed search (no finding) looked the same,
+  and the downloaded pack dropped the agent's reason. Each dataset row now has
+  `fieldErrors` (the cell payload's `error`), and a blank claim and its teaching
+  case card carry `fieldStatus` and `reason`. The report shows, for example,
+  "Gap: No public funding source found." or "Failed: Search timed out." where the
+  value would be.
+- The teaching case recommended exporting the research pack as soon as its anchor
+  company was fully supported, even when other companies still had claims to
+  review or fields nobody had researched. It now counts every research field of
+  every row that is not a supported claim and asks to resolve those first.
+
+Other effects:
+
+- For a sheet with at least one reported reason, the dataset version, plan digest
+  and claim ids change (and so does the pack digest), so the frontend and Convex
+  should be deployed together; a launch built by the old frontend for such a
+  sheet is rejected by `convex/agentJobs.ts` as a plan mismatch. A sheet without
+  any reason keeps its dataset version, plan digest and claim ids (measured on
+  the same sheet before and after: `v3-9cb1282f` both times).
+- A reason written on a cell that holds a value is kept in `fieldErrors` but not
+  shown; only blank claims show it.
+- The only UI changes are the header's label and tone, the evidence-state
+  attribute and the text shown in place of a blank value; the in-app agent
+  experience is unchanged.
+
+**Commit**: this commit. **Author**: Claude Code session for Homen Shum.
+
+**Evidence**: `tests/investigationSurface.test.tsx` renders the report for six
+blank-field shapes ("does not read the header as ready while a research field
+is …"), a sheet with a reported gap, a failed search and a reasonless review
+("tells a reported gap apart from a failed search …", including the downloaded
+JSON), two sheets where another company is unfinished ("does not recommend export
+while another company has …"), and a fully supported sheet that stays green. All
+but the last fail on the code before this change. `tests/investigationMode.test.ts`
+("reads reported research gaps and formatted blank cells as blank …") checks that
+the reason written through the production write tool reaches the dataset, the
+claims and the cards.
+
 ## 2026-12-04 — Read blank cells as blank and keep reported gaps as claims to review
 
 Investigation Mode read any cell stored as `{ value: null, ... }` as the JSON

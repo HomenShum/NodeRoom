@@ -91,6 +91,32 @@ function evidencePendingArtifact(): Artifact {
   return next;
 }
 
+// A company row researched to completion: every research field carries a fresh verified source.
+function supportedRow(company: string): Record<string, unknown> {
+  const host = `${company.toLowerCase()}.example`;
+  return {
+    company,
+    website: `https://${host}`,
+    summary: sourced(`${company} platform.`, `https://${host}/about`, now - 60_000),
+    funding: sourced("$42M Series B", `https://news.example/${host}/funding`, now - 60_000),
+    headcount: sourced("145 employees", `https://${host}/team`, now - 60_000),
+    recent_signal: sourced("Expanded into two hospital systems.", `https://news.example/${host}/signal`, now - 60_000),
+    last_researched: "2026-07-28",
+    status: "complete",
+  };
+}
+
+function sheet(rows: Record<string, Record<string, unknown>>): Artifact {
+  const base = artifact();
+  const elements = Object.fromEntries(Object.entries(rows).flatMap(([rowId, fields]) => (
+    Object.entries(fields).map(([field, value]) => {
+      const id = `${rowId}__${field}`;
+      return [id, { id, version: 1, value, updatedAt: now, updatedBy: agent }];
+    })
+  )));
+  return { ...base, elements, order: Object.keys(elements) };
+}
+
 function workspace() {
   return buildInvestigationWorkspaceV1({
     roomId: "room-1",
@@ -305,6 +331,121 @@ describe("Investigation report surface", () => {
     expect(status.textContent).toBe("Run complete · review pending");
     expect(status.getAttribute("data-tone")).toBe("review");
     expect(status.textContent).not.toBe("Evidence complete");
+  });
+
+  it("keeps a fully supported sheet green and lets its teaching case recommend export", () => {
+    // The guard for the scenarios below: nothing is missing, so the analyst may proceed.
+    const current = buildInvestigationWorkspaceV1({ roomId: "room-1", artifacts: [sheet({ "row-1": supportedRow("CardioNova") })], traces: [], now });
+    render(<InvestigationReport workspace={current} mode="memory" />);
+
+    const status = screen.getByTestId("investigation-workspace-status");
+    expect(status.textContent).toBe("Evidence complete");
+    expect(status.getAttribute("data-tone")).toBe("ready");
+    expect(screen.getByTestId("investigation-report").getAttribute("data-evidence-state")).toBe("supported");
+    expect(current.teachingCase?.recommendedNextStep).toContain("export the research pack");
+  });
+
+  it.each([
+    ["a plain empty cell", ""],
+    ["a formatted blank cell", { value: null, fontColor: "FFFF0000" }],
+    ["a blank cell the agent is still researching", { value: null, status: "running" }],
+    ["a blank cell marked empty", { value: "", status: "empty" }],
+    ["a blank cell marked stale", { value: null, status: "stale" }],
+    ["a blank cell marked complete with a verified source", { ...sourced("", "https://news.example/funding", now - 60_000), value: "" }],
+  ])("does not read the header as ready while a research field is %s", (_shape, fundingCell) => {
+    // An analyst opens the report to decide whether CardioNova is ready for diligence. Funding was never researched.
+    const current = buildInvestigationWorkspaceV1({
+      roomId: "room-1",
+      artifacts: [sheet({ "row-1": { ...supportedRow("CardioNova"), funding: fundingCell } })],
+      traces: [],
+      now,
+    });
+    expect(current.researchPack?.claims.every((claim) => claim.status === "supported")).toBe(true);
+    expect(current.teachingCase?.recommendedNextStep).toMatch(/^Resolve 1 evidence gap/);
+
+    render(<InvestigationReport workspace={current} mode="memory" />);
+
+    const status = screen.getByTestId("investigation-workspace-status");
+    expect(status.textContent).toBe("Plan ready · evidence incomplete");
+    expect(status.getAttribute("data-tone")).toBe("review");
+    expect(screen.getByTestId("investigation-report").getAttribute("data-evidence-state")).toBe("partial");
+  });
+
+  it("tells a reported gap apart from a failed search and keeps the agent's reason in the report and the export", async () => {
+    // The research agent found no public funding source (a negative finding) and its news search timed out (no finding).
+    const current = buildInvestigationWorkspaceV1({
+      roomId: "room-1",
+      artifacts: [sheet({
+        "row-1": {
+          ...supportedRow("CardioNova"),
+          funding: { value: null, status: "gap", error: "No public funding source found." },
+          recent_signal: { value: null, status: "failed", error: "Search timed out." },
+          headcount: { value: "", status: "needs_review" },
+        },
+      })],
+      traces: [],
+      now,
+    });
+    expect(current.dataset?.rows[0].fieldErrors).toEqual({
+      funding: "No public funding source found.",
+      recent_signal: "Search timed out.",
+    });
+
+    render(<InvestigationReport workspace={current} mode="memory" />);
+
+    const claimText = (field: string) => screen.getAllByRole("row")
+      .find((row) => row.querySelector("td:nth-child(2) > span")?.textContent === field)?.textContent ?? "";
+    expect(claimText("funding")).toContain("Gap: No public funding source found.");
+    expect(claimText("recent signal")).toContain("Failed: Search timed out.");
+    expect(claimText("headcount")).toContain("Needs review: no reason recorded");
+    expect(claimText("summary")).not.toContain("Gap");
+    expect(screen.getByTestId("investigation-workspace-status").getAttribute("data-tone")).toBe("review");
+
+    const cards = screen.getByTestId("teaching-case").textContent ?? "";
+    expect(cards).toContain("Gap: No public funding source found.");
+    expect(cards).toContain("Failed: Search timed out.");
+
+    // The downloaded research pack carries the reason with each blank claim and in the dataset rows.
+    const exported: Blob[] = [];
+    URL.createObjectURL = (blob: Blob) => { exported.push(blob); return "blob:pack"; };
+    URL.revokeObjectURL = () => undefined;
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    fireEvent.click(screen.getByTestId("research-pack-download"));
+    click.mockRestore();
+    expect(exported).toHaveLength(1);
+    const payload = JSON.parse(await new Promise<string>((resolve) => {
+      const reader = new FileReader(); // jsdom's Blob has no text()
+      reader.onload = () => resolve(String(reader.result));
+      reader.readAsText(exported[0]);
+    }));
+    expect(payload.researchPack.claims.find((claim: { field: string }) => claim.field === "funding"))
+      .toMatchObject({ value: "", status: "needs_review", fieldStatus: "gap", reason: "No public funding source found." });
+    expect(payload.researchPack.claims.find((claim: { field: string }) => claim.field === "recent_signal"))
+      .toMatchObject({ value: "", fieldStatus: "failed", reason: "Search timed out." });
+    expect(payload.dataset.rows[0].fieldErrors.funding).toBe("No public funding source found.");
+  });
+
+  it.each([
+    ["a claim that still needs review", { ...supportedRow("HelioGrid"), funding: "$18M Series A" }, 1],
+    ["a field nobody researched", { ...supportedRow("HelioGrid"), funding: "", headcount: "" }, 2],
+  ])("does not recommend export while another company has %s", (_shape, otherRow, openCount) => {
+    // CardioNova anchors the case and is fully supported, but HelioGrid's research is not done.
+    const current = buildInvestigationWorkspaceV1({
+      roomId: "room-1",
+      artifacts: [sheet({ "row-1": supportedRow("CardioNova"), "row-2": otherRow })],
+      traces: [],
+      now,
+    });
+    expect(current.teachingCase?.title).toContain("CardioNova");
+    expect(current.teachingCase?.openQuestions).toEqual([]);
+
+    render(<InvestigationReport workspace={current} mode="memory" />);
+
+    const nextStep = current.teachingCase?.recommendedNextStep ?? "";
+    expect(nextStep).not.toContain("export the research pack as a downstream-ready draft input");
+    expect(nextStep).toBe(`Resolve ${openCount} open research field${openCount === 1 ? "" : "s"} in other companies before exporting the research pack.`);
+    expect(screen.getByTestId("teaching-case").textContent).toContain(nextStep);
+    expect(screen.getByTestId("investigation-workspace-status").getAttribute("data-tone")).toBe("review");
   });
 
   it("shows fail-closed validation and runtime errors without invented progress", () => {

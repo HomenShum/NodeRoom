@@ -721,6 +721,14 @@ describe("Investigation Mode contracts", () => {
       "funding=:needs_review",
       "recent signal=:needs_review",
     ]);
+    // The agent's reason survives the production write and reaches the dataset, the blank claims and their cards.
+    expect(row.fieldErrors).toEqual({ funding: "No public funding source found.", recent_signal: "No recent news found." });
+    expect(workspace.researchPack?.claims.filter((claim) => claim.value === "").map(({ field, fieldStatus, reason }) => ({ field, fieldStatus, reason })))
+      .toEqual([
+        { field: "funding", fieldStatus: "gap", reason: "No public funding source found." },
+        { field: "recent_signal", fieldStatus: "gap", reason: "No recent news found." },
+      ]);
+    expect(workspace.teachingCase?.evidenceCards.find((card) => card.label === "funding")?.reason).toBe("No public funding source found.");
 
     // A formatted blank company cell next to real data is a row without a company, not a company named after the cell.
     await write("write_locked_cell", { elementId: "row-3__company", fontColor: "FF0070C0" });

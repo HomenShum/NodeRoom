@@ -163,6 +163,7 @@ export function buildAnalysisDatasetV1(artifact: Artifact): AnalysisDatasetV1 {
       const fieldVersions: Record<string, number> = {};
       const fieldStatuses: Record<string, string> = {};
       const fieldConfidence: Record<string, number> = {};
+      const fieldErrors: Record<string, string> = {};
       const fieldSourceRefIds: Record<string, string[]> = {};
       const sourceRefs: InvestigationSourceRefV1[] = [];
       let updatedAt = 0;
@@ -175,6 +176,7 @@ export function buildAnalysisDatasetV1(artifact: Artifact): AnalysisDatasetV1 {
         const payload = payloadOf(element.value);
         if (payload?.status) fieldStatuses[field] = payload.status;
         if (typeof payload?.confidence === "number") fieldConfidence[field] = payload.confidence;
+        if (typeof payload?.error === "string" && payload.error.trim()) fieldErrors[field] = payload.error.trim();
         const fieldSources = sourceRefsForElement(artifact.id, elementId, element.value);
         fieldSourceRefIds[field] = fieldSources.map((source) => source.sourceRefId).sort();
         sourceRefs.push(...fieldSources);
@@ -189,6 +191,7 @@ export function buildAnalysisDatasetV1(artifact: Artifact): AnalysisDatasetV1 {
         fieldVersions,
         fieldStatuses,
         fieldConfidence,
+        fieldErrors,
         fieldSourceRefIds,
         sourceRefs: dedupeSources(sourceRefs),
         updatedAt,
@@ -209,6 +212,8 @@ export function buildAnalysisDatasetV1(artifact: Artifact): AnalysisDatasetV1 {
       fieldVersions: row.fieldVersions,
       fieldStatuses: row.fieldStatuses,
       fieldConfidence: row.fieldConfidence,
+      // Hashed only when present, so a sheet without reported reasons keeps its dataset version.
+      fieldErrors: Object.keys(row.fieldErrors).length ? row.fieldErrors : undefined,
       fieldSourceRefIds: row.fieldSourceRefIds,
       sourceRefIds: row.sourceRefs.map((ref) => ref.sourceRefId),
     })),
@@ -596,6 +601,7 @@ export function buildResearchPackV1(args: {
         sourceRefIds,
         status,
         ...(confidenceFor(row, field) !== undefined ? { confidence: confidenceFor(row, field) } : {}),
+        ...(value === "" ? { fieldStatus, ...(row.fieldErrors[field] ? { reason: row.fieldErrors[field] } : {}) } : {}),
       });
     }
   }
@@ -661,6 +667,10 @@ export function buildTeachingCaseV1(dataset: AnalysisDatasetV1, pack: ResearchPa
       : `What source supports ${claim.field.replace(/_/g, " ")} for ${claim.entityLabel}?`);
   const openQuestions = [...missingQuestions, ...reviewQuestions];
   const evidenceGapCount = openQuestions.length;
+  // Export is pack-wide: every research field of every row that is not a supported claim (a claim to review, or a
+  // field never reported) keeps the pack from being downstream-ready, even when the anchor company is done.
+  const packOpenFieldCount = dataset.rows.length * RESEARCH_FIELDS.length -
+    (pack.coverage.totalClaims - pack.coverage.needsReviewClaims);
   return {
     title: selected ? `${selected.entityLabel}: evidence-bound diligence case` : "Evidence-bound diligence case",
     setup: selected
@@ -673,6 +683,8 @@ export function buildTeachingCaseV1(dataset: AnalysisDatasetV1, pack: ResearchPa
       value: claim.value,
       sourceCount: claim.sourceRefIds.length,
       status: claim.status,
+      ...(claim.fieldStatus ? { fieldStatus: claim.fieldStatus } : {}),
+      ...(claim.reason ? { reason: claim.reason } : {}),
     })),
     openQuestions,
     learningObjectives: [
@@ -682,7 +694,9 @@ export function buildTeachingCaseV1(dataset: AnalysisDatasetV1, pack: ResearchPa
     ],
     recommendedNextStep: evidenceGapCount
       ? `Resolve ${evidenceGapCount} evidence gap${evidenceGapCount === 1 ? "" : "s"} before promoting the case.`
-      : "Review the cited claims, then export the research pack as a downstream-ready draft input.",
+      : packOpenFieldCount
+        ? `Resolve ${packOpenFieldCount} open research field${packOpenFieldCount === 1 ? "" : "s"} in other companies before exporting the research pack.`
+        : "Review the cited claims, then export the research pack as a downstream-ready draft input.",
   };
 }
 
