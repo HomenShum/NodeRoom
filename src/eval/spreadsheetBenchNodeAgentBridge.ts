@@ -1160,10 +1160,27 @@ class SpreadsheetBenchWorkbookRoomTools implements RoomTools {
       return { ok: false, conflict: true, expected: baseVersion, actual: currentVersion };
     }
 
+    // A merged range keeps its value in its top-left (master) cell. ExcelJS forwards a value written to any
+    // other cell of the range to the master, but the change would be recorded and emitted under this address,
+    // which merge-aware readers (ExcelJS, openpyxl) ignore, so the file would never hold what the receipt
+    // reports. Formatting stays with each cell, so a write that leaves the range's value as it was still applies.
+    const master = cell.master;
+    const masterValue = master.value;
+    const style = cell.style;
     if (kind === "delete") {
       cell.value = null;
     } else {
       applyRoomValue(cell, value);
+    }
+    if (master !== cell && !sameWorkbookCellSemanticState(originalState, workbookCellSemanticState(cell), false, false)) {
+      master.value = masterValue;
+      cell.style = style;
+      const here = `${target.sheet.name}!${target.address}`;
+      const top = `${target.sheet.name}!${master.address}`;
+      return {
+        ok: false,
+        error: `merged_cell_not_top_left: ${here} is inside a merged range whose value is held by ${top}. Write ${top} instead; only formatting can be written to ${here}.`,
+      };
     }
     const nextVersion = currentVersion + 1;
     this.versions.set(cellKey(target.sheet.name, target.address), nextVersion);
