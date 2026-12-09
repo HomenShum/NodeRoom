@@ -800,6 +800,84 @@ describe("SpreadsheetBench canonical NodeAgent bridge", () => {
     expect(cell.numFmt).toBe("0.0%");
   });
 
+  // An agent asks for one value in C1 but the managed write stores an object there. The
+  // emitted workbook saves any object that is not a formula, rich text, hyperlink or error
+  // as JSON text, so post-write verification must judge that object, not read through it
+  // to an inner value. Cases: the blank-with-format payload workbookCellPayload nests when
+  // the inner value is null (fixed separately; this case then writes a real blank and must
+  // pass), a bare object, a formatted object whose result key reads like a cached formula
+  // value, and a payload wrapped twice that the agent verifies by its result.
+  it.each([
+    {
+      label: "the nested blank-with-format payload",
+      plan: { elementId: "C1", value: null, numFmt: "0.00" },
+      write: { elementId: "C1", value: { value: null, numFmt: "0.00" }, numFmt: "0.00" },
+      verify: { elementId: "C1", value: null, numFmt: "0.00" },
+    },
+    {
+      label: "a bare object",
+      plan: { elementId: "C1", value: { amount: 42 } },
+      write: { elementId: "C1", value: { amount: 42 } },
+      verify: { elementId: "C1", value: { amount: 42 } },
+    },
+    {
+      label: "a formatted object carrying a result key",
+      plan: { elementId: "C1", value: { result: 42 }, numFmt: "0" },
+      write: { elementId: "C1", value: { result: 42 }, numFmt: "0" },
+      verify: { elementId: "C1", value: 42, numFmt: "0" },
+    },
+    {
+      label: "a payload wrapped twice",
+      plan: { elementId: "C1", value: { value: { value: 42 } } },
+      write: { elementId: "C1", value: { value: { value: 42 } } },
+      verify: { elementId: "C1", result: { value: 42 } },
+    },
+  ])("passes post-write verification only when the workbook does not save $label as JSON text", async (operations) => {
+    const root = tempRoot();
+    const instruction = "Update Model!C1 and preserve every other cell.";
+    const task = await stagedTask(root, instruction);
+    const candidate = join(root, "output", "candidate.xlsx");
+
+    const receipt = await runSpreadsheetBenchNodeAgentBridge({
+      agentManifestPath: task.agentManifest,
+      candidateWorkbookPath: candidate,
+      model: objectPayloadWriteModel(instruction, operations),
+      traceId: "trace_sbench_object_payload",
+      maxSteps: 8,
+      now: () => 3_000,
+    });
+
+    const trace = receipt.frame.agentResult.trace;
+    expect(trace.slice(0, 4).map((event) => event.tool)).toEqual([
+      "inspect_workbook",
+      "verify_workbook",
+      "write_locked_cell",
+      "verify_workbook",
+    ]);
+    expect(trace[1].result).toMatchObject({ status: "passed" });
+    expect(trace[2].result).toMatchObject({ ok: true });
+    const postWrite = trace[3].result as {
+      status: string;
+      candidate: { checks: Array<{ elementId: string; ok: boolean; issues: string[]; actualValue: unknown }> };
+    };
+
+    const emitted = new ExcelJS.Workbook();
+    await emitted.xlsx.readFile(candidate);
+    const saved = emitted.getWorksheet("Model")!.getCell("C1").value;
+    const savedAsJson = typeof saved === "string" && /^[[{]/.test(saved);
+    expect(postWrite.status === "passed", `C1 saved as ${JSON.stringify(saved)}`).toBe(!savedAsJson);
+    if (savedAsJson) {
+      expect(postWrite.candidate.checks).toEqual([expect.objectContaining({
+        elementId: "C1",
+        ok: false,
+        actualValue: JSON.parse(saved),
+        issues: expect.arrayContaining(["json_text_value"]),
+      })]);
+      expect(receipt.outcome.finalVerificationStatus).toBe("needs_repair");
+      expect(receipt.outcome.status).not.toBe("completed");
+    }
+  });
+
   it("replays the live placeholder trace and fails closed without mutating the workbook", async () => {
     const root = tempRoot();
     const inputName = "01-Double Counting_input.xlsx";
@@ -1275,6 +1353,28 @@ function stageGuardRecoveryModel(): AgentModel {
         done: true,
         usage: { inputTokens: 5, outputTokens: 3 },
       };
+    },
+  };
+}
+
+function objectPayloadWriteModel(
+  instruction: string,
+  operations: { plan: Record<string, unknown>; write: Record<string, unknown>; verify: Record<string, unknown> },
+): AgentModel {
+  let callIndex = 0;
+  return {
+    name: "scripted-spreadsheetbench-object-payload",
+    async next(): Promise<AgentStep> {
+      const id = `object-payload-${++callIndex}`;
+      if (callIndex === 1) return step(id, "inspect_workbook", { instruction, artifactId: "Model", maxCells: 40 });
+      if (callIndex === 2) {
+        return step(id, "verify_workbook", { instruction, artifactId: "Model", afterWrite: false, operations: [operations.plan] });
+      }
+      if (callIndex === 3) return step(id, "write_locked_cell", { ...operations.write, reason: "update C1" });
+      if (callIndex === 4) {
+        return step(id, "verify_workbook", { instruction, artifactId: "Model", afterWrite: true, operations: [operations.verify] });
+      }
+      return { text: "C1 is updated.", toolCalls: [], done: true, usage: { inputTokens: 5, outputTokens: 3 } };
     },
   };
 }

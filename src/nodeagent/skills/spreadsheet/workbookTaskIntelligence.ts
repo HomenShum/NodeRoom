@@ -2739,10 +2739,14 @@ export function verifyWorkbookValues(args: {
   const checks = args.checks.map((check): WorkbookValueCheckResult => {
     const key = check.sheet ? workbookCellKey(check.sheet, check.elementId) : normalizeAddress(check.elementId);
     const cell = byKey.get(key);
-    const actualValue = unwrapCellValue(cell?.value);
+    // Every observer hands over the stored payload already unwrapped once. An object still
+    // left here is what the workbook saves as JSON text, so judge it as-is, never its inside.
+    const jsonText = isJsonTextCellValue(cell?.value);
+    const actualValue = jsonText ? cell!.value : unwrapCellValue(cell?.value);
     const actualFormula = normalizeFormula(cell?.formula ?? formulaFromValue(cell?.value));
     const issues: string[] = [];
     if (!cell) issues.push("target_not_found");
+    if (jsonText) issues.push("json_text_value");
     if (!check.allowBlank && check.expectedValue === undefined && check.expectedFormula === undefined && isBlank(actualValue)) issues.push("unexpected_blank");
     if (check.expectedValue !== undefined && !valuesEquivalent(actualValue, check.expectedValue)) issues.push("value_mismatch");
     if (check.expectedFormula !== undefined && actualFormula !== normalizeFormula(check.expectedFormula)) issues.push("formula_mismatch");
@@ -5330,6 +5334,14 @@ function displayValue(value: unknown): string {
   if (typeof unwrapped === "string") return unwrapped;
   if (typeof unwrapped === "number" || typeof unwrapped === "boolean") return String(unwrapped);
   try { return JSON.stringify(unwrapped); } catch { return String(unwrapped); }
+}
+
+/** Mirrors ExcelJS Value.getType: an object that is not one of these cell types is saved as JSON text. */
+export function isJsonTextCellValue(value: unknown): boolean {
+  if (!value || typeof value !== "object" || value instanceof Date) return false;
+  const record = value as Record<string, unknown>;
+  return !(record.text && record.hyperlink)
+    && !record.formula && !record.sharedFormula && !record.richText && !record.sharedString && !record.error;
 }
 
 function unwrapCellValue(value: unknown): unknown {
