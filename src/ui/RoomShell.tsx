@@ -1287,13 +1287,16 @@ function SignalStatusStrip({
   };
   useEffect(() => {
     if (!focusModeEnabled || !latest || !latestArt) return;
+    // A local edit can be confirmed after the user has already opened another source.
+    // Keep the confirmation clickable in the strip without jumping back to the edited cell.
+    if (latest.type === "edit_applied" && latest.actor.kind === "user" && latest.actor.id === me.id && latest.refs?.elementId) return;
     if (lastFollowedTrace.current === latest.id) return;
     if (textEntryIsActive()) return;
     lastFollowedTrace.current = latest.id;
     onOpenArtifact(latestArt);
     const elementId = latest.refs?.cell ?? latest.refs?.elementId;
     if (elementId) requestAnimationFrame(() => focusStage({ artifactId: latestArt, elementId }));
-  }, [focusModeEnabled, latest, latestArt, onOpenArtifact]);
+  }, [focusModeEnabled, latest, latestArt, me.id, onOpenArtifact]);
 
   return (
     <div className="r-shell-bottom fx-status" data-testid="shell-bottom" data-noderoom-surface="shell.statusStrip">
