@@ -1,15 +1,13 @@
 {
   "schema": "noderoom/agent-ui-contract@1",
-  "contractVersion": "1.0.0",
+  "contractVersion": "2.0.0",
   "generatedFrom": "src/design/uiContract.ts",
   "app": {
     "name": "NodeRoom",
     "prodUrl": "https://noderoom.live",
-    "memoryMode": "/?mode=memory&surface=desktop&layout=workspace",
-    "mobileSurface": "/#mobile?mode=memory",
     "notes": [
       "Above 980px a room opens in the chat layout by default (conversation only; binder and work surface on demand). The room elements and journeys below are declared against the full workspace, reached with ?layout=workspace or by turning off the 'Chat-first layout' switch in Room controls.",
-      "Without VITE_CONVEX_URL the app runs a keyless deterministic memory engine; the landing shows start-demo-room instead of create-room.",
+      "Rooms are live and sign-in gated: create-room starts one, join-room-code joins one by its six-character code.",
       "Viewports <=760px auto-rewrite to #mobile (a distinct surface); pass ?surface=desktop to opt out.",
       "Desktop shell is dark-first via data-theme on <html>; mobile themes itself."
     ]
@@ -65,21 +63,6 @@
     }
   ],
   "elements": [
-    {
-      "id": "start-demo-room",
-      "selector": "[data-testid=\"start-demo-room\"]",
-      "surface": "landing",
-      "availableIn": [
-        "landing"
-      ],
-      "actions": [
-        "click"
-      ],
-      "assertions": [
-        "visible"
-      ],
-      "description": "Enter the deterministic demo room (memory mode primary CTA)."
-    },
     {
       "id": "join-room-code",
       "selector": "[data-testid=\"join-room-code\"]",
@@ -313,30 +296,6 @@
     }
   ],
   "journeys": [
-    {
-      "id": "enter-demo-room",
-      "description": "Cold visitor reaches a working room in memory mode.",
-      "startContext": "landing",
-      "endContext": "room",
-      "steps": [
-        {
-          "do": "goto",
-          "target": "/?mode=memory&surface=desktop&layout=workspace"
-        },
-        {
-          "do": "click",
-          "target": "[data-testid=\"start-demo-room\"]"
-        },
-        {
-          "do": "expectVisible",
-          "target": "[data-testid=\"artifact-tabs\"]"
-        },
-        {
-          "do": "expectVisible",
-          "target": "[data-testid=\"status-strip\"]"
-        }
-      ]
-    },
     {
       "id": "open-command-palette",
       "description": "From the room, open and dismiss the command palette.",
