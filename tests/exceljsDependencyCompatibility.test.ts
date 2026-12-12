@@ -143,29 +143,23 @@ describe("ExcelJS security dependency compatibility", () => {
     const archiver = JSON.parse(
       readFileSync(require.resolve("archiver/package.json", { paths: [excelRoot] }), "utf8"),
     ) as { name: string; version: string };
-    const unzipperPackagePath = require.resolve("unzipper/package.json", { paths: [excelRoot] });
-    const unzipperRoot = dirname(unzipperPackagePath);
-    const unzipper = JSON.parse(readFileSync(unzipperPackagePath, "utf8")) as {
-      name: string;
-      version: string;
-    };
-    const fstreamPackagePath = require.resolve("fstream/package.json", { paths: [unzipperRoot] });
-    const fstream = JSON.parse(readFileSync(fstreamPackagePath, "utf8")) as {
-      name: string;
-      version: string;
-    };
-    const Fstream = require(require.resolve("fstream", { paths: [unzipperRoot] })) as {
-      Reader: new () => unknown;
-    };
+    const fromExcel = createRequire(require.resolve("exceljs/package.json"));
+    const reader = fromExcel("unzipper");
+    const fromReader = createRequire(fromExcel.resolve("unzipper"));
 
     expect(archiver).toMatchObject({ name: "@excel.js/archiver", version: "0.0.5" });
-    expect(unzipper).toMatchObject({ name: "unzipper", version: "0.10.14" });
-    expect(fstream).toMatchObject({
-      name: "fstream",
-      version: "1.0.12+noderoom.fail-closed.1",
+    expect(fromExcel("unzipper/package.json")).toMatchObject({
+      name: "@noderoom/exceljs-zip-reader",
+      version: "1.0.0",
     });
-    expect(() => new Fstream.Reader()).toThrow(
-      "fstream extraction is unavailable: NodeRoom permits ExcelJS streaming parse only",
-    );
+    expect(fromReader("unzipper/package.json")).toMatchObject({
+      name: "unzipper",
+      version: "0.12.5",
+    });
+    expect(reader.Parse).toBe(fromReader("unzipper").Parse);
+    expect(Object.keys(reader)).toEqual(["Parse"]);
+    expect(Object.isFrozen(reader)).toBe(true);
+    expect(reader.Extract).toBeUndefined();
+    expect(reader.Open).toBeUndefined();
   });
 });
