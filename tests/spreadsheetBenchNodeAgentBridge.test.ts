@@ -1041,6 +1041,95 @@ describe("SpreadsheetBench canonical NodeAgent bridge", () => {
     expect(modelCalls).toBe(0);
     expect(existsSync(candidate)).toBe(false);
     });
+
+  // A merged range keeps its value in its top-left cell. ExcelJS reads and writes that cell when asked for any
+  // other cell of the range, but the bridge recorded the change under the address the agent named, so the
+  // candidate patched <c r="I1">, which merge-aware readers (ExcelJS, and openpyxl in the official evaluator)
+  // ignore. The receipt said completed, one changed cell and verification passed for a value the file lacked.
+  // The formatted case checks that a refused write also leaves the cell's formatting as it was.
+  for (const { kind, numFmt } of [{ kind: "set" }, { kind: "create" }, { kind: "set", numFmt: "0.0%" }] as const) {
+    const label = numFmt ? `formatted ${kind}` : kind;
+    it(`refuses a ${label} on a merged cell that is not the range's top-left, so no receipt claims a value the file lacks`, async () => {
+      const root = tempRoot();
+      const instruction = "Set Model!I1 to 5 and preserve every other cell.";
+      const task = await stagedMergedTask(root, instruction);
+      const candidate = join(root, "output", `merged-${label.replace(" ", "-")}.xlsx`);
+      const operation = { elementId: "I1", value: 5, ...(numFmt ? { numFmt } : {}) };
+      const operations = [operation];
+
+      const receipt = await runSpreadsheetBenchNodeAgentBridge({
+        agentManifestPath: task.agentManifest,
+        candidateWorkbookPath: candidate,
+        model: scriptedStepsModel(`scripted-merged-${kind}`, [
+          ["inspect_workbook", { instruction, artifactId: "Model", maxCells: 40 }],
+          ["verify_workbook", { instruction, artifactId: "Model", afterWrite: false, operations }],
+          ["write_locked_cell", { artifactId: "Model", ...operation, baseVersion: 0, kind, reason: "set the merged cell" }],
+          ["verify_workbook", { instruction, artifactId: "Model", afterWrite: true, operations }],
+          ["read_range", { artifactId: "Model", elementIds: ["H1", "I1"] }],
+        ]),
+        traceId: `trace_sbench_merged_${label.replace(" ", "_")}`,
+        maxSteps: 6,
+        now: () => 2_400,
+      });
+
+      const trace = receipt.frame.agentResult.trace;
+      // The refusal names the cell that holds the range's value, so the agent can retarget the write.
+      expect(trace.find((event) => event.tool === "write_locked_cell")?.result)
+        .toMatchObject({ ok: false, error: expect.stringContaining("Model!H1") });
+      expect(trace.filter((event) => event.tool === "verify_workbook")[1]?.result).not.toMatchObject({ status: "passed" });
+      expect(receipt.outcome.status).not.toBe("completed");
+      expect(receipt.outcome.finalVerificationStatus).not.toBe("passed");
+      expect(receipt.outcome.changedCellCount).toBe(0);
+      // Only recorded changes reach the file, so also read what the agent sees: a refusal that left the value
+      // in memory would show it here while the file stays empty.
+      expect(trace.find((event) => event.tool === "read_range")?.result)
+        .toMatchObject([{ id: "H1", value: null, version: 0 }, { id: "I1", value: null, version: 0 }]);
+
+      const emitted = new ExcelJS.Workbook();
+      await emitted.xlsx.readFile(candidate);
+      const sheet = emitted.getWorksheet("Model")!;
+      expect(sheet.getCell("I1").master.address).toBe("H1");
+      expect(sheet.getCell("H1").value).toBeNull();
+      expect(sheet.getCell("I1").value).toBeNull();
+    });
+  }
+
+  // Excel formats every cell of a merged range, and ExcelJS keeps formatting per cell, so a write that
+  // leaves the range's value as it was must still reach the other cells of the range.
+  it("still formats a merged cell that is not the range's top-left when its value stays the same", async () => {
+    const root = tempRoot();
+    const instruction = "Format the merged range Model!H1:I1 as a percentage and preserve every other cell.";
+    const task = await stagedMergedTask(root, instruction, 0.25);
+    const candidate = join(root, "output", "merged-format.xlsx");
+    const operations = [{ elementId: "H1", numFmt: "0.0%" }, { elementId: "I1", numFmt: "0.0%" }];
+
+    const receipt = await runSpreadsheetBenchNodeAgentBridge({
+      agentManifestPath: task.agentManifest,
+      candidateWorkbookPath: candidate,
+      model: scriptedStepsModel("scripted-merged-format", [
+        ["inspect_workbook", { instruction, artifactId: "Model", maxCells: 40 }],
+        ["verify_workbook", { instruction, artifactId: "Model", afterWrite: false, operations }],
+        ["write_locked_cells", { artifactId: "Model", reason: "format the merged range", ops: operations }],
+        ["verify_workbook", { instruction, artifactId: "Model", afterWrite: true, operations }],
+      ]),
+      traceId: "trace_sbench_merged_format",
+      maxSteps: 6,
+      now: () => 2_500,
+    });
+
+    expect(receipt.outcome, JSON.stringify(receipt.frame.agentResult.trace, null, 2)).toMatchObject({
+      status: "completed",
+      changedCellCount: 2,
+      finalVerificationStatus: "passed",
+    });
+    const emitted = new ExcelJS.Workbook();
+    await emitted.xlsx.readFile(candidate);
+    const sheet = emitted.getWorksheet("Model")!;
+    expect(sheet.getCell("I1").master.address).toBe("H1");
+    expect(sheet.getCell("H1").value).toBe(0.25);
+    expect(sheet.getCell("H1").numFmt).toBe("0.0%");
+    expect(sheet.getCell("I1").numFmt).toBe("0.0%");
+  });
   });
 
   it("preflights and post-verifies the full compact plan when one target is already satisfied", async () => {
@@ -1279,6 +1368,18 @@ function stageGuardRecoveryModel(): AgentModel {
   };
 }
 
+function scriptedStepsModel(name: string, steps: Array<[string, Record<string, unknown>]>): AgentModel {
+  let callIndex = 0;
+  return {
+    name,
+    async next(): Promise<AgentStep> {
+      const next = steps[callIndex++];
+      if (next) return step(`${name}-${callIndex}`, next[0], next[1]);
+      return { text: "Scripted steps finished.", toolCalls: [], done: true };
+    },
+  };
+}
+
 function placeholderAuditModel(): AgentModel {
   let callIndex = 0;
   const operation = { elementId: "A1000", value: 1 };
@@ -1473,6 +1574,22 @@ async function stagedTask(
   writeFileSync(join(evaluatorDir, "evaluator.json"), "EVALUATOR_TRIPWIRE_SECRET: invalid-json-on-purpose");
   writeFileSync(join(evaluatorDir, "gold", "gold.xlsx"), "EVALUATOR_TRIPWIRE_SECRET");
   return { agentManifest: join(agentDir, "task.json") };
+}
+
+async function stagedMergedTask(
+  root: string,
+  instruction: string,
+  topLeftValue: ExcelJS.CellValue = null,
+): Promise<{ agentManifest: string }> {
+  const task = await stagedTask(root, instruction);
+  const inputPath = join(root, "tasks", "bridge-01", "agent", "inputs", "input.xlsx");
+  const input = new ExcelJS.Workbook();
+  await input.xlsx.readFile(inputPath);
+  const sheet = input.getWorksheet("Model")!;
+  sheet.mergeCells("H1:I1");
+  sheet.getCell("H1").value = topLeftValue;
+  await input.xlsx.writeFile(inputPath);
+  return task;
 }
 
 async function stagedFontColorTask(root: string): Promise<{ agentManifest: string }> {
