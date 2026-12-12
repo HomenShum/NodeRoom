@@ -138,6 +138,23 @@ describe("ExcelJS security dependency compatibility", () => {
     ).rejects.toThrow();
   });
 
+  it("bundles the parse-only reader for Convex without filesystem or cloud extraction", async () => {
+    const fromExcel = createRequire(require.resolve("exceljs/package.json"));
+    const fromConvex = createRequire(require.resolve("convex/package.json"));
+    const esbuild = fromConvex("esbuild") as typeof import("esbuild");
+    const result = await esbuild.build({
+      entryPoints: [fromExcel.resolve("unzipper")],
+      platform: "node",
+      bundle: true,
+      write: false,
+      metafile: true,
+      logLevel: "silent",
+    });
+    const inputs = Object.keys(result.metafile.inputs).map((file) => file.replaceAll("\\", "/"));
+    expect(inputs.some((file) => file.endsWith("/unzipper/lib/parse.js"))).toBe(true);
+    expect(inputs.filter((file) => /\/unzipper\/lib\/(Open\/|extract\.js)/i.test(file))).toEqual([]);
+  });
+
   it("resolves the pinned archive writer and the parse-only extraction boundary", () => {
     const excelRoot = dirname(require.resolve("exceljs/package.json"));
     const archiver = JSON.parse(
