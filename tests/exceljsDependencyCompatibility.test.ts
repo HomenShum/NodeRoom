@@ -138,34 +138,45 @@ describe("ExcelJS security dependency compatibility", () => {
     ).rejects.toThrow();
   });
 
+  it("bundles the parse-only reader for Convex without filesystem or cloud extraction", async () => {
+    const fromExcel = createRequire(require.resolve("exceljs/package.json"));
+    const fromConvex = createRequire(require.resolve("convex/package.json"));
+    const esbuild = fromConvex("esbuild") as typeof import("esbuild");
+    const result = await esbuild.build({
+      entryPoints: [fromExcel.resolve("unzipper")],
+      platform: "node",
+      bundle: true,
+      write: false,
+      metafile: true,
+      logLevel: "silent",
+    });
+    const inputs = Object.keys(result.metafile.inputs).map((file) => file.replaceAll("\\", "/"));
+    expect(inputs.some((file) => file.endsWith("/unzipper/lib/parse.js"))).toBe(true);
+    expect(inputs.filter((file) => /\/unzipper\/lib\/(Open\/|extract\.js)/i.test(file))).toEqual([]);
+  });
+
   it("resolves the pinned archive writer and the parse-only extraction boundary", () => {
     const excelRoot = dirname(require.resolve("exceljs/package.json"));
     const archiver = JSON.parse(
       readFileSync(require.resolve("archiver/package.json", { paths: [excelRoot] }), "utf8"),
     ) as { name: string; version: string };
-    const unzipperPackagePath = require.resolve("unzipper/package.json", { paths: [excelRoot] });
-    const unzipperRoot = dirname(unzipperPackagePath);
-    const unzipper = JSON.parse(readFileSync(unzipperPackagePath, "utf8")) as {
-      name: string;
-      version: string;
-    };
-    const fstreamPackagePath = require.resolve("fstream/package.json", { paths: [unzipperRoot] });
-    const fstream = JSON.parse(readFileSync(fstreamPackagePath, "utf8")) as {
-      name: string;
-      version: string;
-    };
-    const Fstream = require(require.resolve("fstream", { paths: [unzipperRoot] })) as {
-      Reader: new () => unknown;
-    };
+    const fromExcel = createRequire(require.resolve("exceljs/package.json"));
+    const reader = fromExcel("unzipper");
+    const fromReader = createRequire(fromExcel.resolve("unzipper"));
 
     expect(archiver).toMatchObject({ name: "@excel.js/archiver", version: "0.0.5" });
-    expect(unzipper).toMatchObject({ name: "unzipper", version: "0.10.14" });
-    expect(fstream).toMatchObject({
-      name: "fstream",
-      version: "1.0.12+noderoom.fail-closed.1",
+    expect(fromExcel("unzipper/package.json")).toMatchObject({
+      name: "@noderoom/exceljs-zip-reader",
+      version: "1.0.0",
     });
-    expect(() => new Fstream.Reader()).toThrow(
-      "fstream extraction is unavailable: NodeRoom permits ExcelJS streaming parse only",
-    );
+    expect(fromReader("unzipper/package.json")).toMatchObject({
+      name: "unzipper",
+      version: "0.12.5",
+    });
+    expect(reader.Parse).toBe(fromReader("unzipper").Parse);
+    expect(Object.keys(reader)).toEqual(["Parse"]);
+    expect(Object.isFrozen(reader)).toBe(true);
+    expect(reader.Extract).toBeUndefined();
+    expect(reader.Open).toBeUndefined();
   });
 });

@@ -6,28 +6,22 @@ Keep the public `exceljs@4.4.0` API and harden its two ZIP dependency paths
 without changing the workbook contract:
 
 - `archiver` -> `@excel.js/archiver@0.0.5`
-- `unzipper` -> official `unzipper@0.10.14`
-- `unzipper -> fstream` -> NodeRoom's local
-  `fstream@1.0.12+noderoom.fail-closed.1` compatibility package
+- ExcelJS reader -> local `@noderoom/exceljs-zip-reader@1.0.0` -> official
+  [`unzipper@0.12.5`](https://github.com/advisories/GHSA-2756-j7rr-9464)
 
-The archive writer is the narrow, ExcelJS-compatible package published from
-[`excel-js/excel-js`](https://github.com/excel-js/excel-js). The reader stays on
-the exact parser version ExcelJS 4.4.0 already used because its entry ordering is
-part of ExcelJS's shared-string streaming behavior. ExcelJS only invokes
-`unzipper.Parse({ forceStream: true })`; it never invokes `Extract` or `Open`,
-which are the `fstream`-backed extraction APIs. The local compatibility package
-therefore throws on every `fstream` operation. If a future code path attempts
-extraction, it fails closed instead of silently reintroducing filesystem writes.
+The writer remains the ExcelJS-compatible package published from
+[`excel-js/excel-js`](https://github.com/excel-js/excel-js). ExcelJS only needs
+`unzipper.Parse({ forceStream: true })`. The patched parser no longer depends on
+`fstream`, so the old guard would no longer prevent extraction. The local reader
+now exposes only `Parse` on a frozen object. Neither `Open` nor `Extract` is
+available to ExcelJS.
 
-The direct `unzipper` and local `fstream` dependency entries are deterministic
-anchors for npm's `$dependency` override syntax. The package lock records the
-exact writer tarball integrity and the explicitly NodeRoom-owned build identity
-for the local compatibility boundary. Build metadata keeps the
-identity visibly local while satisfying `unzipper`'s `^1.0.12` compatibility
-range; a prerelease suffix would fall outside that range and make `npm ci`
-resolve the vulnerable upstream package again.
+The root `unzipper` file dependency anchors the `$unzipper` override. The reader
+pins the upstream package under its real npm name so the lockfile records the
+registry URL and integrity and npm can audit the parser. Verify each layer
+with `npm ls exceljs unzipper --omit=dev` after a clean install.
 
-## Root cause
+## Original dependency paths
 
 The July 2026 `brace-expansion` denial-of-service advisory affected every
 release through `5.0.7`. ExcelJS 4.4.0 reached vulnerable legacy releases over
@@ -50,7 +44,7 @@ development graph. The lock now selects `fast-uri@3.1.4`,
 `postcss@8.5.24`, and its compatible `nanoid@3.3.16` transitive without changing
 the declared dependency ranges.
 
-## Alternatives rejected
+## Compatibility considerations
 
 - `npm audit fix --force` proposed downgrading ExcelJS to 4.1.1 and did not
   provide a compatibility argument.
@@ -60,8 +54,8 @@ the declared dependency ranges.
 - Overriding ExcelJS to `archiver@8` is not compatible: ExcelJS expects a
   callable CommonJS factory and passes its legacy `StreamBuf`, which Archiver 8
   rejects.
-- Upgrading to `unzipper@0.12` can reorder ZIP entries in the streaming reader
-  and break shared-string caching.
+- Changes in ZIP entry ordering can affect shared-string caching. Keep the
+  sustained streaming check when updating the parser.
 - The initially evaluated `@excel.js/unzipper@0.0.2` preserves the API shape but
   provides no reliability advantage. Stress diagnostics reproduced ExcelJS
   4.4's existing short-archive shared-string timing race with the original,
@@ -69,9 +63,8 @@ the declared dependency ranges.
   paths use `Workbook.xlsx.load/readFile`, not `WorkbookReader`, so the gate
   exercises the real application reader concurrently and retains one sustained
   `WorkbookReader` round trip to protect the dependency contract.
-- Replacing `fstream` with an implementation that extracts files would preserve
-  an unused attack surface. The selected boundary makes the supported parse-only
-  contract explicit and rejects extraction.
+- Exposing the full upstream package to ExcelJS would restore unused filesystem
+  operations. The compatibility test verifies the exact public export list.
 
 ## Verification
 
