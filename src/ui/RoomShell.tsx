@@ -16,7 +16,7 @@ import { GuidedTour, type TourStep } from "./GuidedTour";
 import { CommandPalette, type PaletteAction } from "./CommandPalette";
 import { PeoplePanel } from "./PeoplePanel";
 import { NotificationsInbox, requestWatchToggle } from "./NotificationsInbox";
-import { selectPublicSignalTraces, statusText as publicStatusText } from "./signalStatus";
+import { selectStatusTrace, statusText as publicStatusText } from "./signalStatus";
 import { focusStage } from "./stageFocus";
 import { BankerCoachPanel } from "./artifacts/BankerCoachPanel";
 import { TraceLensProvider } from "./traceLens/useTraceLens";
@@ -1238,14 +1238,11 @@ function SignalStatusStrip({
   const store = useStore();
   const room = store.getRoom(roomId);
   const q3MemoryDemo = store.mode === "memory" && room?.title === "Q3 diligence";
-  const traces = selectPublicSignalTraces(store.listTraces(roomId));
+  const latest = selectStatusTrace(store.listTraces(roomId), q3MemoryDemo);
   const proposals = store.listProposals(roomId);
   const sessions = store.listSessions(roomId);
   const run = store.lastRun();
   const job = store.lastLongFreeJob();
-  const latest = q3MemoryDemo
-    ? [...traces].reverse().find((trace) => /reconciled Q3 variance/i.test(trace.summary)) ?? traces.at(-1)
-    : traces.at(-1);
   const lastFollowedTrace = useRef<string | null>(null);
   const status = publicStatusText(latest, proposals.length, job?.status);
   const jobStatus = job?.status ?? "";
@@ -1287,13 +1284,16 @@ function SignalStatusStrip({
   };
   useEffect(() => {
     if (!focusModeEnabled || !latest || !latestArt) return;
+    // A local edit can be confirmed after the user has already opened another source.
+    // Keep the confirmation clickable in the strip without jumping back to the edited cell.
+    if (latest.type === "edit_applied" && latest.actor.kind === "user" && latest.actor.id === me.id && latest.refs?.elementId) return;
     if (lastFollowedTrace.current === latest.id) return;
     if (textEntryIsActive()) return;
     lastFollowedTrace.current = latest.id;
     onOpenArtifact(latestArt);
     const elementId = latest.refs?.cell ?? latest.refs?.elementId;
     if (elementId) requestAnimationFrame(() => focusStage({ artifactId: latestArt, elementId }));
-  }, [focusModeEnabled, latest, latestArt, onOpenArtifact]);
+  }, [focusModeEnabled, latest, latestArt, me.id, onOpenArtifact]);
 
   return (
     <div className="r-shell-bottom fx-status" data-testid="shell-bottom" data-noderoom-surface="shell.statusStrip">
