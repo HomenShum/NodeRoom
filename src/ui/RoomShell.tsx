@@ -16,7 +16,7 @@ import { GuidedTour, type TourStep } from "./GuidedTour";
 import { CommandPalette, type PaletteAction } from "./CommandPalette";
 import { PeoplePanel } from "./PeoplePanel";
 import { NotificationsInbox, requestWatchToggle } from "./NotificationsInbox";
-import { selectPublicSignalTraces, statusText as publicStatusText } from "./signalStatus";
+import { selectStatusTrace, statusText as publicStatusText } from "./signalStatus";
 import { focusStage } from "./stageFocus";
 import { BankerCoachPanel } from "./artifacts/BankerCoachPanel";
 import { TraceLensProvider } from "./traceLens/useTraceLens";
@@ -1238,14 +1238,11 @@ function SignalStatusStrip({
   const store = useStore();
   const room = store.getRoom(roomId);
   const q3MemoryDemo = store.mode === "memory" && room?.title === "Q3 diligence";
-  const traces = selectPublicSignalTraces(store.listTraces(roomId));
+  const latest = selectStatusTrace(store.listTraces(roomId), q3MemoryDemo);
   const proposals = store.listProposals(roomId);
   const sessions = store.listSessions(roomId);
   const run = store.lastRun();
   const job = store.lastLongFreeJob();
-  const latest = q3MemoryDemo
-    ? [...traces].reverse().find((trace) => /reconciled Q3 variance/i.test(trace.summary)) ?? traces.at(-1)
-    : traces.at(-1);
   const lastFollowedTrace = useRef<string | null>(null);
   const status = publicStatusText(latest, proposals.length, job?.status);
   const jobStatus = job?.status ?? "";
