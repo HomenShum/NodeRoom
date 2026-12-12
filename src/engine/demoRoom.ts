@@ -323,12 +323,12 @@ export function buildDemoRoom(engine: RoomEngine): DemoRoom {
   engine.trace(room.id, roomAgent, "proposal_resolve_failed", "fetch pitchbook.com - error", { artifactId: sheetId }, `${span("fetch-pitchbook", "ret", 2600, 540, "retrieval", "span.name=fetch_pitchbook.com; span.status=error")} - provider profile unavailable`);
   engine.trace(room.id, roomAgent, "edit_applied", "retry pitchbook.com", { artifactId: sheetId }, `${span("retry-pitchbook", "ret", 3300, 470, "retrieval", "span.name=retry_pitchbook.com; span.status=retryok")} - alternate source ok`);
   engine.trace(room.id, roomAgent, "edit_applied", "36 more fetches", { artifactId: sheetId }, `${span("fetch-rollup", "ret", 3900, 3800, "retrieval", "span.name=36_more_fetches")} - batched source fetches`);
-  engine.trace(room.id, roomAgent, "edit_applied", "synthesis.answer - reconciled Q3 variance - v42", { artifactId: sheetId }, `${span("syn", "run", 6200, 3100, "synthesis", "span.name=synthesis.answer; attr.tokens.in=48,200; attr.tokens.out=2,100; attr.cost=$0.14_-_spike_vs_run_avg_$0.05; attr.confidence=0.82_-_draft")} - Revenue + COGS variance -> committed`);
+  const initialStatus = engine.recordTrace(room.id, roomAgent, "edit_applied", "synthesis.answer - reconciled Q3 variance - v42", { artifactId: sheetId }, `${span("syn", "run", 6200, 3100, "synthesis", "span.name=synthesis.answer; attr.tokens.in=48,200; attr.tokens.out=2,100; attr.cost=$0.14_-_spike_vs_run_avg_$0.05; attr.confidence=0.82_-_draft")} - Revenue + COGS variance -> committed`);
   engine.trace(room.id, roomAgent, "agent_status", "tokens.in 48,200", { artifactId: sheetId }, `${span("tok-in", "syn", 6420, 40, "synthesis", "span.name=tokens.in")} - 48,200`);
   engine.trace(room.id, roomAgent, "agent_status", "tokens.out 2,100", { artifactId: sheetId }, `${span("tok-out", "syn", 6480, 40, "synthesis", "span.name=tokens.out")} - 2,100`);
   engine.trace(room.id, roomAgent, "agent_status", "cost $0.14 - spike vs run avg $0.05", { artifactId: sheetId }, `${span("cost", "syn", 6540, 40, "synthesis", "span.name=cost")} - $0.14`);
   engine.trace(room.id, roomAgent, "agent_status", "confidence 0.82 - draft", { artifactId: sheetId }, `${span("conf", "syn", 6600, 40, "synthesis", "span.name=confidence")} - 0.82 draft`);
-  engine.trace(room.id, roomAgent, "notebook_read_model", "notebook.write - draft board memo evidence", { artifactId: noteId }, `${span("nb-write", "run", 10300, 1100, "notebook", "span.name=notebook.write")} - memo outline + citations -> queued`);
+  engine.trace(room.id, roomAgent, "notebook_read_model", "notebook.write - draft board memo evidence", { artifactId: noteId, demoStatusTraceId: initialStatus.id }, `${span("nb-write", "run", 10300, 1100, "notebook", "span.name=notebook.write")} - memo outline + citations -> queued`);
   const privA = engine.startSession({ roomId: room.id, agentId: "agent_priv", agentName: "Your NodeAgent", scope: "private", ownerId: me.id });
 
   return {

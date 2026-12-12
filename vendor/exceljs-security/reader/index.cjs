@@ -1,4 +1,4 @@
 "use strict";
 
-// ExcelJS only needs the streaming parser. Keep filesystem extraction unavailable.
-module.exports = Object.freeze({ Parse: require("unzipper").Parse });
+// The package entry also imports Open and its optional S3 client into the Convex bundle.
+module.exports = Object.freeze({ Parse: require("unzipper/lib/parse") });
