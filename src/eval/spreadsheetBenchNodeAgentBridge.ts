@@ -51,6 +51,7 @@ import {
   buildWorkbookSuggestedPlan,
   extractWorkbookTaskReferences,
   inspectWorkbookTask,
+  isJsonTextCellValue,
   normalizeAddress,
   normalizeFormula,
   selectWorkbookTaskCells,
@@ -2655,7 +2656,9 @@ function roomCellValue(cell: ExcelJS.Cell): unknown {
   const formula = cellFormula(cell);
   const numFmt = cell.numFmt && cell.numFmt !== "General" ? cell.numFmt : undefined;
   const fontColor = cellFontColor(cell);
-  if (formula || numFmt || fontColor) {
+  // A cell holding a JSON-text object is read back inside a payload too; returned bare, a
+  // reader would take an object like { value: 42 } for the payload and unwrap it to 42.
+  if (formula || numFmt || fontColor || isJsonTextCellValue(cell.value)) {
     return {
       value: roomCellScalar(cell),
       ...(formula ? { formula } : {}),
@@ -2668,6 +2671,7 @@ function roomCellValue(cell: ExcelJS.Cell): unknown {
 
 function roomCellScalar(cell: ExcelJS.Cell): unknown {
   const value = cell.value;
+  if (isJsonTextCellValue(value)) return value;
   if (value && typeof value === "object" && "result" in value) return value.result ?? "";
   if (value && typeof value === "object" && "text" in value && typeof value.text === "string") return value.text;
   return value;
