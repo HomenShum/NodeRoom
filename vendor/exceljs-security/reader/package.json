@@ -1,0 +1,10 @@
+{
+  "name": "@noderoom/exceljs-zip-reader",
+  "private": true,
+  "version": "1.0.0",
+  "license": "MIT",
+  "main": "index.cjs",
+  "dependencies": {
+    "unzipper": "0.12.5"
+  }
+}
