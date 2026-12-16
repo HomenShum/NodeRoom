@@ -115,6 +115,8 @@ describe("mobile agent model routing", () => {
 
   it("maps the mobile Auto-route chip to the governed adaptive route", () => {
     expect(mobileAgentModelSelection("auto")).toEqual({ mode: "adaptive" });
+    expect(mobileAgentModelSelection("__room_free_route")).toEqual({ mode: "free" });
+    expect(mobileAgentModelSelection("__room_top_paid_route")).toEqual({ mode: "top_paid" });
     expect(mobileAgentModelSelection("z-ai/glm-5.2")).toEqual({ mode: "specific", modelPolicy: "z-ai/glm-5.2" });
   });
 

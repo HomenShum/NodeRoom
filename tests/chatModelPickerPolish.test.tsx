@@ -178,6 +178,18 @@ describe("Chat composer primitive polish", () => {
     });
   });
 
+  it("uses the supported workflow attempt budget without sending a provider effort option", async () => {
+    const store = baseStore();
+    mockStore.current = store;
+    render(<Chat roomId="r1" me={me} channel="public" variant="public" agentName="Room NodeAgent" />);
+    fireEvent.click(screen.getByTestId("chat-run-budget"));
+    fireEvent.click(await screen.findByTestId("chat-run-quick"));
+    fireEvent.change(screen.getByTestId("chat-composer"), { target: { value: "@nodeagent summarize this room" } });
+    fireEvent.click(screen.getByTestId("chat-send"));
+    await waitFor(() => expect(store.askAgent).toHaveBeenCalledWith(expect.objectContaining({ maxAttempts: 3 })));
+    expect(store.askAgent).not.toHaveBeenCalledWith(expect.objectContaining({ reasoningEffort: expect.anything() }));
+  });
+
   it("keeps legacy value-bearing controls for existing proof scripts", async () => {
     const store = baseStore();
     mockStore.current = store;

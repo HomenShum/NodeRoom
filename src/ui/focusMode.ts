@@ -7,12 +7,12 @@ export type FocusModeClientState = {
   lastUserPausedAt?: number;
 };
 
-export function readFocusModeClientState(): FocusModeClientState {
+export function readFocusModeClientState(allowAutomationDefault = true): FocusModeClientState {
   const off: FocusModeClientState = { enabled: false, paused: false };
   if (typeof window === "undefined") return off;
   const forced = new URLSearchParams(window.location.search).get("focusMode");
   if (forced) return { enabled: /^(1|true|on|yes)$/i.test(forced), paused: false };
-  if (navigator.webdriver) return { enabled: true, paused: false };
+  if (allowAutomationDefault && navigator.webdriver) return { enabled: true, paused: false };
   try {
     const parsed = JSON.parse(window.localStorage.getItem(FOCUS_MODE_PREF_KEY) ?? "null") as Partial<FocusModeClientState> | null;
     return {

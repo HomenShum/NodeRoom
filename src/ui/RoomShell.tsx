@@ -234,9 +234,9 @@ export function RoomShell({ roomId, me, onLeave, onSignOut, proof }: { roomId: s
   // into settings there, so it can't rely on a top-bar toggle to open). Mid keeps it as a summoned
   // overlay (Room button); compact keeps it closed. Copilot follows the prior non-compact default.
   // Chat layout: the conversation is the primary column and the work surface opens beside it on
-  // demand. It applies above 980px only; compact screens keep their own single-pane rule.
+  // demand. Compact screens keep the conversation mounted behind the selected work surface.
   const [shellLayout, setShellLayout] = useState<ShellLayout>(() => readShellLayout());
-  const chatLayout = shellLayout === "chat" && !isCompact;
+  const chatLayout = shellLayout === "chat";
   const [show, setShow] = useState(() => initialPanels(shellLayout, { isCompact, isMid }));
   const [codeCopied, setCodeCopied] = useState(false);
   // Default the side panels lean (binder + Copilot) so the work surface gets the width budget --
@@ -268,7 +268,7 @@ export function RoomShell({ roomId, me, onLeave, onSignOut, proof }: { roomId: s
   // anyone who wants the "agents are working" ambience back.
   const [backgroundGlow, setBackgroundGlow] = useState(false);
   const [replayPace, setReplayPace] = useState<ReplayPace>("standard");
-  const [focusMode, setFocusMode] = useState<FocusModeClientState>(() => readFocusModeClientState());
+  const [focusMode, setFocusMode] = useState<FocusModeClientState>(() => readFocusModeClientState(!chatLayout));
   const restoredArtifactRoomRef = useRef<string | null>(null);
   // Room-level rung of the presence ladder: facepile/live chip → PeoplePanel (role groups,
   // live location, Follow). Declared before the !room early return (stable hook count).
@@ -590,11 +590,11 @@ export function RoomShell({ roomId, me, onLeave, onSignOut, proof }: { roomId: s
   };
   // 981-1199px has room for the conversation plus one side panel, so the binder and the work
   // surface take turns there. From 1200px up all three fit.
-  const toggleWorkSurface = () => setShow((s) => ({ ...s, stage: !s.stage, left: isMid && !s.stage ? false : s.left }));
+  const toggleWorkSurface = () => setShow((s) => ({ ...s, stage: !s.stage, left: (isMid || isCompact) && !s.stage ? false : s.left }));
   const toggleBinder = () => {
     setShow((s) => {
       // Chat layout: the binder is plain navigation and must not pull the work surface open with it.
-      if (chatLayout) return { ...s, left: !s.left, stage: isMid && !s.left ? false : s.stage };
+      if (chatLayout) return { ...s, left: !s.left, stage: (isMid || isCompact) && !s.left ? false : s.stage };
       // Mobile: the binder replaces the chat pane. Desktop + Room-button band (981-1199): just toggle
       // the binder — at 981-1199 it floats as an overlay (styles.css), so Copilot is never displaced.
       if (isCompact) {
@@ -659,7 +659,7 @@ export function RoomShell({ roomId, me, onLeave, onSignOut, proof }: { roomId: s
     // Capture first: the palette's job during a live room is catching the thought.
     ...(wallArt ? [{ id: "capture-thought", label: "Capture a thought", hint: "wall", run: captureThought } satisfies PaletteAction] : []),
     { id: "toggle-focus-mode", label: "Toggle focus mode", hint: focusMode.enabled ? "on" : "off", run: toggleFocusMode },
-    ...(!isCompact ? [{ id: "toggle-chat-layout", label: "Toggle chat-first layout", hint: chatLayout ? "on" : "off", run: toggleChatLayout } satisfies PaletteAction] : []),
+    { id: "toggle-chat-layout", label: "Toggle chat-first layout", hint: chatLayout ? "on" : "off", run: toggleChatLayout },
     // Auto-allow is host-gated (the switch is disabled for guests); the palette
     // simply doesn't list it for non-hosts instead of offering a dead command.
     ...(isHost ? [{ id: "toggle-auto-allow", label: "Toggle auto-allow", hint: room.autoAllow ? "auto-allow" : "review", run: toggleAutoAccept } satisfies PaletteAction] : []),
@@ -727,7 +727,7 @@ export function RoomShell({ roomId, me, onLeave, onSignOut, proof }: { roomId: s
   );
   const chatLayoutToggles = (
     <div className="r-toggle-group" data-testid="chat-layout-toggles">
-      <IconButton className="fx-iconbtn" active={show.stage} title="Work Surface" aria-label="Toggle Work Surface panel" aria-pressed={show.stage} onClick={toggleWorkSurface}><Table2 size={16} /></IconButton>
+      <IconButton className="fx-iconbtn" data-testid="chat-work-toggle" active={show.stage} title={show.stage ? "Back to chat" : "Open work"} aria-label={show.stage ? "Close work and return to chat" : "Open work surface"} aria-pressed={show.stage} onClick={toggleWorkSurface}>{show.stage ? <X size={16} /> : <Table2 size={16} />}</IconButton>
     </div>
   );
   const workSurface = (chatLayout ? show.stage : (!isCompact || show.stage)) && (
@@ -746,13 +746,13 @@ export function RoomShell({ roomId, me, onLeave, onSignOut, proof }: { roomId: s
       // companion column. That width lives in styles.css (data-work-open): the shell's own panel
       // rule is !important, so an inline width here is ignored.
       style={chatLayout
-        ? (show.stage ? { flex: "0 0 auto" } : { flex: "1 1 auto", maxWidth: 820, marginInline: "auto" })
+        ? (show.stage ? { flex: "1 1 0" } : { flex: "1 1 auto", maxWidth: 820, marginInline: "auto" })
         : { width: layout.right }}
     />
   );
   return (
     <TraceLensProvider>
-    <div className="r-app nr-app-shell" data-bg-glow={String(backgroundGlow)} data-layout={chatLayout ? "chat" : "workspace"} data-work-open={String(chatLayout && show.stage)} style={shellStyle}>
+    <div className="r-app nr-app-shell" data-bg-glow={String(backgroundGlow)} data-layout={chatLayout ? "chat" : "workspace"} data-work-open={String(chatLayout && show.stage)} data-binder-open={String(chatLayout && show.left)} style={shellStyle}>
       <div className="r-top fx-top nr-topbar" data-noderoom-surface="shell.topbar">
         {chatLayout && chatBinderToggle}
         <div className="r-mark fx-mark nr-brand-mark">N</div>
@@ -880,7 +880,7 @@ export function RoomShell({ roomId, me, onLeave, onSignOut, proof }: { roomId: s
         canAutoAllow={isHost}
         focusEnabled={focusMode.enabled}
         chatLayoutEnabled={chatLayout}
-        onToggleChatLayout={isCompact ? undefined : toggleChatLayout}
+        onToggleChatLayout={toggleChatLayout}
         panelToggles={isCompact || isMid || chatLayout ? null : panelToggles}
         onAccent={setAccent}
         onBackgroundGlow={setBackgroundGlow}

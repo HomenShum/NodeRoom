@@ -17,6 +17,8 @@ async function enterDemoRoom(page: Page): Promise<void> {
   const enterButton = page.getByTestId("start-demo-room");
   await expect(enterButton).toBeVisible({ timeout: 10_000 });
   await enterButton.click();
+  await expect(page.getByTestId("chat-composer")).toBeVisible();
+  await page.getByRole("button", { name: "Open work surface" }).click();
   await expect(page.getByTestId("artifact-panel")).toBeVisible();
 }
 

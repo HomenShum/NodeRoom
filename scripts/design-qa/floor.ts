@@ -60,7 +60,7 @@ const SURFACES: Surface[] = [
     },
   },
   {
-    name: "demo-room-mobile", width: 375, height: 812, ready: "[data-testid='shell-bottom']",
+    name: "demo-room-mobile", width: 375, height: 812, ready: "[data-testid='chat-composer']",
     open: async (p) => {
       await p.goto(`${BASE}/?mode=memory&surface=desktop&demo=QM${Date.now() % 99999}&name=Founder`, { waitUntil: "domcontentloaded" });
       await startMemoryDemoIfNeeded(p);

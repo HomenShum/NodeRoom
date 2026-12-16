@@ -70,7 +70,7 @@ export const uiContract = {
     memoryMode: "/?mode=memory&surface=desktop&layout=workspace",
     mobileSurface: "/#mobile?mode=memory",
     notes: [
-      "Above 980px a room opens in the chat layout by default (conversation only; binder and work surface on demand). The room elements and journeys below are declared against the full workspace, reached with ?layout=workspace or by turning off the 'Chat-first layout' switch in Room controls.",
+      "A room opens in the chat layout by default (conversation only; binder and work surface on demand). The room elements and journeys below are declared against the full workspace, reached with ?layout=workspace or by turning off the 'Chat-first layout' switch in Room controls.",
       "Without VITE_CONVEX_URL the app runs a keyless deterministic memory engine; the landing shows start-demo-room instead of create-room.",
       "Viewports <=760px auto-rewrite to #mobile (a distinct surface); pass ?surface=desktop to opt out.",
       "Desktop shell is dark-first via data-theme on <html>; mobile themes itself.",

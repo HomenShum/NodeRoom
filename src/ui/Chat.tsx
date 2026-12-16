@@ -1,11 +1,10 @@
 /** Public/private Copilot chat surfaces. Reads via useStore(). */
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ChangeEvent, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
-import { Lock, MessageCircle, Globe, Send, Square, Sparkles, Copy, Check, ArrowUpRight, Pencil, Paperclip, Link2, X, Timer, RefreshCw, ChevronDown, ChevronUp, ChevronRight, ListChecks, GitBranch, ShieldCheck, Database, FileText, StickyNote, Table2, Brain, Target, Mic, MicOff, AlertTriangle } from "lucide-react";
+import { Lock, MessageCircle, Globe, Send, Square, ArrowUp, Sparkles, Copy, Check, ArrowUpRight, Pencil, Paperclip, Link2, X, Timer, RefreshCw, ChevronDown, ChevronUp, ChevronRight, ListChecks, GitBranch, ShieldCheck, Database, FileText, StickyNote, Table2, Brain, Target, Mic, MicOff, AlertTriangle } from "lucide-react";
 import { useQuery } from "convex/react";
 import { Reasoning, ReasoningContent, ReasoningTrigger } from "@/components/ai-elements/reasoning";
 import { MessageResponse } from "@/components/ai-elements/message";
 import { Suggestion } from "@/components/ai-elements/suggestion";
-import { Button } from "@/components/ui/button";
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tool, ToolContent, ToolHeader, type ToolPart } from "@/components/ai-elements/tool";
@@ -14,7 +13,7 @@ import { abortable, parseUploadedFiles, UPLOAD_TIMEOUT_MS } from "../app/uploade
 import type { StreamId } from "@convex-dev/persistent-text-streaming";
 import { api } from "../../convex/_generated/api";
 import type { Actor, Artifact, CellPayload, Channel, Message } from "../engine/types";
-import { getProviderForModel, llmModelCatalog, modelPricing, resolveModelAlias, type LlmProvider } from "../nodeagent/models/modelCatalog";
+import { AgentModelPicker, defaultSpecificModel, specificModelChoices } from "./AgentModelPicker";
 import {
   displayArtifactRefMessage,
   artifactRefContextSuffix,
@@ -831,29 +830,6 @@ const NODEAGENT_PROMPTS = [
   { label: "@nodeagent diligence CardioNova", insert: "@nodeagent diligence CardioNova with source-backed product, buyer, funding, hiring, and HIPAA/security gaps" },
   { label: "@nodeagent runway gaps", insert: "@nodeagent prepare runway and milestone gaps for CardioNova and the batch watchlist" },
 ];
-const AGENT_MODEL_PROVIDER_ORDER: LlmProvider[] = ["openrouter", "anthropic", "openai", "gemini", "xai", "nebius"];
-const AGENT_MODEL_PROVIDER_LABELS: Record<LlmProvider, string> = {
-  openrouter: "OpenRouter",
-  anthropic: "Anthropic",
-  openai: "OpenAI",
-  gemini: "Google Gemini",
-  xai: "xAI",
-  nebius: "Nebius",
-};
-type AgentModelPresetOption = {
-  value: AgentModelSelection["mode"];
-  label: string;
-  badge: string;
-  detail: string;
-};
-type SpecificModelChoice = {
-  provider: LlmProvider;
-  providerLabel: string;
-  model: string;
-  priceLabel: string;
-  contextLabel: string;
-  searchText: string;
-};
 type AgentFailureNotice = {
   message: string;
   errorClass: string;
@@ -864,44 +840,6 @@ type AgentFailureNotice = {
   jobId?: string;
   createdAt: number;
 };
-
-const AGENT_MODEL_PRESETS: AgentModelPresetOption[] = [
-  { value: "adaptive", label: "Adaptive", badge: "recommended", detail: "Server router chooses the best available NodeAgent route with fallbacks." },
-  { value: "free", label: "Free", badge: "$0", detail: "Rotates across healthy $0 models; the final resolved model is shown and terminal failures stay actionable." },
-  { value: "top_paid", label: "Top paid", badge: "best", detail: "Pins the strongest configured paid route for higher-recall work." },
-  { value: "specific", label: "Specific model", badge: "pin", detail: "Pin one provider/model from the approved NodeAgent catalog." },
-];
-
-function compactContextWindow(tokens: number | undefined): string {
-  if (!tokens || tokens <= 0) return "context n/a";
-  if (tokens >= 1_000_000) return `${Math.round(tokens / 1_000_000)}M ctx`;
-  if (tokens >= 1000) return `${Math.round(tokens / 1000)}k ctx`;
-  return `${tokens} ctx`;
-}
-
-function modelPriceLabel(model: string): string {
-  const pricing = modelPricing[model];
-  if (!pricing) return "catalog";
-  if (pricing.inputPer1M === 0 && pricing.outputPer1M === 0) return "free";
-  return `$${pricing.inputPer1M.toLocaleString("en-US", { maximumFractionDigits: 3 })}/$${pricing.outputPer1M.toLocaleString("en-US", { maximumFractionDigits: 3 })}`;
-}
-
-function modelContextLabel(model: string): string {
-  return compactContextWindow(modelPricing[model]?.contextWindow);
-}
-
-function modelProviderLabel(model: string, fallbackProvider?: LlmProvider): string {
-  const provider = getProviderForModel(model) ?? fallbackProvider;
-  return provider ? AGENT_MODEL_PROVIDER_LABELS[provider] : "Custom";
-}
-
-function agentModelTestId(model: string): string {
-  return model.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "custom";
-}
-
-function normalizeModelSearch(value: string): string {
-  return value.toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
-}
 
 function modelSelectionRouteLabel(selection: AgentModelSelection): string {
   if (selection.mode === "free") return "Free route";
@@ -961,160 +899,6 @@ function agentFailureDiagnostics(failure: AgentFailureNotice): string {
     `message=${failure.message}`,
     `request=${failure.requestText}`,
   ].join("\n");
-}
-
-function AgentModelPicker({
-  mode,
-  modelPolicy,
-  defaultModel,
-  choices,
-  onModeChange,
-  onSpecificModelChange,
-}: {
-  mode: AgentModelSelection["mode"];
-  modelPolicy: string;
-  defaultModel: string;
-  choices: SpecificModelChoice[];
-  onModeChange: (mode: AgentModelSelection["mode"]) => void;
-  onSpecificModelChange: (model: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const [search, setSearch] = useState("");
-  const selectedChoice = choices.find((choice) => choice.model === (modelPolicy || defaultModel));
-  const selectedPreset = AGENT_MODEL_PRESETS.find((preset) => preset.value === mode) ?? AGENT_MODEL_PRESETS[0];
-  const triggerLabel = mode === "specific" ? (selectedChoice?.model ?? (modelPolicy || "Specific model")) : selectedPreset.label;
-  const triggerBadge = mode === "specific" ? (selectedChoice?.priceLabel ?? "custom") : selectedPreset.badge;
-  const triggerDetail = mode === "specific"
-    ? `${selectedChoice?.providerLabel ?? modelProviderLabel(modelPolicy)} · ${selectedChoice?.contextLabel ?? modelContextLabel(modelPolicy)}`
-    : selectedPreset.detail;
-  const filteredChoices = useMemo(() => {
-    const q = normalizeModelSearch(search);
-    if (!q) return choices;
-    return choices.filter((choice) => choice.searchText.includes(q));
-  }, [choices, search]);
-
-  const choosePreset = (next: AgentModelSelection["mode"]) => {
-    onModeChange(next);
-    if (next === "specific" && !modelPolicy && defaultModel) onSpecificModelChange(defaultModel);
-    if (next !== "specific") setOpen(false);
-  };
-  const chooseModel = (model: string) => {
-    onModeChange("specific");
-    onSpecificModelChange(model);
-    setSearch("");
-    setOpen(false);
-  };
-
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <div className="r-model-picker">
-      {/* Compatibility hooks for existing proof scripts. The visible product UI is the trigger/popover below. */}
-      <select
-        className="r-model-compat"
-        value={mode}
-        onChange={(e: ChangeEvent<HTMLSelectElement>) => choosePreset(e.target.value as AgentModelSelection["mode"])}
-        data-testid="chat-model-preset"
-        data-compat-only="legacy-proof-hook"
-        aria-hidden="true"
-        tabIndex={-1}
-      >
-        {AGENT_MODEL_PRESETS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-      </select>
-      <input
-        className="r-model-compat"
-        value={modelPolicy || defaultModel}
-        onChange={(e: ChangeEvent<HTMLInputElement>) => {
-          onModeChange("specific");
-          onSpecificModelChange(e.target.value);
-        }}
-        data-testid="chat-model-specific"
-        data-compat-only="legacy-proof-hook"
-        aria-hidden="true"
-        tabIndex={-1}
-      />
-        <PopoverTrigger asChild>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="r-model-trigger"
-            data-testid="chat-model-trigger"
-            aria-haspopup="listbox"
-            aria-controls="agent-model-picker-list"
-            title={triggerDetail}
-          >
-            <Brain size={13} />
-            <span className="r-model-trigger-label">{triggerLabel}</span>
-            <span className="r-model-trigger-badge">{triggerBadge}</span>
-            <ChevronDown size={13} />
-          </Button>
-        </PopoverTrigger>
-      </div>
-      <PopoverContent
-        className="r-model-popover"
-        data-testid="chat-model-popover"
-        side="top"
-        align="end"
-        sideOffset={8}
-        collisionPadding={8}
-        avoidCollisions
-      >
-        <Command className="r-model-command" shouldFilter={false}>
-          <CommandInput
-            value={search}
-            onValueChange={setSearch}
-            placeholder="Search provider or model"
-            data-testid="chat-model-search"
-            aria-label="Search provider or model"
-          />
-          <div className="r-model-presets" role="group" aria-label="Agent route presets">
-            {AGENT_MODEL_PRESETS.map((preset) => (
-              <Button
-                key={preset.value}
-                type="button"
-                variant="outline"
-                className="r-model-preset"
-                data-selected={String(mode === preset.value)}
-                data-testid={`chat-model-preset-${preset.value}`}
-                onClick={() => choosePreset(preset.value)}
-              >
-                <span>
-                  <b>{preset.label}</b>
-                  <small>{preset.detail}</small>
-                </span>
-                <em>{preset.badge}</em>
-              </Button>
-            ))}
-          </div>
-          <CommandList className="r-model-list" id="agent-model-picker-list" aria-label="Specific NodeAgent models">
-            {filteredChoices.length === 0 ? (
-              <CommandEmpty className="r-model-empty">No matching models</CommandEmpty>
-            ) : filteredChoices.map((choice) => (
-              <CommandItem
-                key={`${choice.provider}-${choice.model}`}
-                value={`${choice.model} ${choice.providerLabel}`}
-                className="r-model-option"
-                aria-selected={mode === "specific" && (modelPolicy || defaultModel) === choice.model}
-                data-current={String(mode === "specific" && (modelPolicy || defaultModel) === choice.model)}
-                data-testid={`chat-model-option-${agentModelTestId(choice.model)}`}
-                onSelect={() => chooseModel(choice.model)}
-              >
-                <span className="r-model-option-main">
-                  <b>{choice.model}</b>
-                  <small>{choice.providerLabel}</small>
-                </span>
-                <span className="r-model-option-badges">
-                  <em data-free={String(choice.priceLabel === "free")}>{choice.priceLabel}</em>
-                  <em>{choice.contextLabel}</em>
-                  <em>tools</em>
-                </span>
-              </CommandItem>
-            ))}
-          </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
-  );
 }
 
 function AgentFailureRecoveryCard({
@@ -1402,6 +1186,7 @@ export function Chat({ roomId, me, channel, variant, agentName, activeArtifactId
   const [roomLane, setRoomLane] = useState(false); // private panel: false = whisper to me, true = act in the room
   const [modelSelectionMode, setModelSelectionMode] = useState<AgentModelSelection["mode"]>("adaptive");
   const [specificModelPolicy, setSpecificModelPolicy] = useState("");
+  const [quickRun, setQuickRun] = useState(false);
   const [voiceListening, setVoiceListening] = useState(false);
   const [voiceTranscript, setVoiceTranscript] = useState("");
   const [voiceErr, setVoiceErr] = useState<string | null>(null);
@@ -1494,28 +1279,6 @@ export function Chat({ roomId, me, channel, variant, agentName, activeArtifactId
     return "Ask the room agent to work on the seeded model.";
   }, [activeArtifact]);
   const showModelSelection = !isPrivate && store.mode === "convex";
-  const specificModelGroups = useMemo(() => AGENT_MODEL_PROVIDER_ORDER
-    .map((provider) => ({
-      provider,
-      label: AGENT_MODEL_PROVIDER_LABELS[provider],
-      models: Array.from(new Set((llmModelCatalog[provider]?.agent ?? []).map((model) => resolveModelAlias(model.trim())))),
-    }))
-    .filter((group) => group.models.length > 0), []);
-  const specificModelChoices = useMemo<SpecificModelChoice[]>(() => specificModelGroups.flatMap((group) =>
-    group.models.map((model) => {
-      const providerLabel = modelProviderLabel(model, group.provider);
-      const priceLabel = modelPriceLabel(model);
-      const contextLabel = modelContextLabel(model);
-      return {
-        provider: group.provider,
-        providerLabel,
-        model,
-        priceLabel,
-        contextLabel,
-        searchText: normalizeModelSearch(`${model} ${providerLabel} ${priceLabel} ${contextLabel}`),
-      };
-    })), [specificModelGroups]);
-  const defaultSpecificModel = specificModelGroups[0]?.models[0] ?? "";
   type MentionItem =
     | { kind: "agent"; key: string; label: string; hint: string }
     | { kind: "context"; key: string; label: string; hint: string; ref: ArtifactRef };
@@ -1877,7 +1640,7 @@ export function Chat({ roomId, me, channel, variant, agentName, activeArtifactId
 
   const send = (raw?: string, overrideModelSelection?: AgentModelSelection, disposition?: "start" | "queue" | "redirect") => {
     const t = (raw ?? text).trim();
-    if (!t && refs.length === 0) return;
+    if (uploadingFiles || (!t && refs.length === 0)) return;
     const messageRefs = refs;
     const messageText = refs.length ? `${encodeArtifactRefLine(refs)}${t ? "\n\n" + t : ""}` : t;
     const cid = crypto.randomUUID();
@@ -1895,6 +1658,7 @@ export function Chat({ roomId, me, channel, variant, agentName, activeArtifactId
         goal: `${publicNodeAgentRequest.goal}${artifactRefContextSuffix(messageRefs)}`,
         references: messageRefs,
         modelSelection,
+        ...(quickRun && store.mode === "convex" ? { maxAttempts: 3 } : {}),
         contextArtifactId: activeArtifactId,
         disposition: disposition ?? (longJobActive ? "queue" : "start"),
       }).catch((e) => {
@@ -2083,6 +1847,7 @@ export function Chat({ roomId, me, channel, variant, agentName, activeArtifactId
     void uploadFiles(files);
   };
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.nativeEvent.isComposing) return;
     if (mention && mentionMatches.length > 0) {
       if (e.key === "ArrowDown") { e.preventDefault(); setMentionIndex((i) => (i + 1) % mentionMatches.length); return; }
       if (e.key === "ArrowUp") { e.preventDefault(); setMentionIndex((i) => (i - 1 + mentionMatches.length) % mentionMatches.length); return; }
@@ -2474,7 +2239,31 @@ export function Chat({ roomId, me, channel, variant, agentName, activeArtifactId
           {/* One calm toolbar row (assistant-ui/shadcn): attach + an unobtrusive searchable
               model chip on the left, send on the right. AgentModelPicker keeps hidden
               value hooks only for legacy proof scripts. */}
-          <div className="r-composer-bar">
+          <div className="r-composer-bar" data-model-first={String(showModelSelection)}>
+            {showModelSelection && (
+              <AgentModelPicker
+                mode={modelSelectionMode}
+                modelPolicy={specificModelPolicy}
+                defaultModel={defaultSpecificModel}
+                choices={specificModelChoices}
+                focusComposer={() => taRef.current?.focus()}
+                onModeChange={(next) => {
+                  setModelSelectionMode(next);
+                  if (next === "specific" && !specificModelPolicy && defaultSpecificModel) setSpecificModelPolicy(defaultSpecificModel);
+                }}
+                onSpecificModelChange={setSpecificModelPolicy}
+              />
+            )}
+            {showModelSelection && <Popover>
+              <PopoverTrigger asChild><button type="button" className="r-run-depth" aria-label={`Run budget: ${quickRun ? "Quick" : "Standard"}`} data-testid="chat-run-budget">{quickRun ? "Quick" : "Standard"} <ChevronDown size={12}/></button></PopoverTrigger>
+              <PopoverContent className="r-composer-popover r-run-depth-menu" side="top" align="start" aria-label="Run budget"
+                onCloseAutoFocus={(event) => { event.preventDefault(); taRef.current?.focus(); }}>
+                <b>Run budget</b>
+                <small>Limits NodeAgent workflow attempts, not the model’s reasoning effort.</small>
+                <button type="button" data-testid="chat-run-standard" aria-pressed={!quickRun} onClick={() => setQuickRun(false)}>Standard · server default</button>
+                <button type="button" data-testid="chat-run-quick" aria-pressed={quickRun} onClick={() => setQuickRun(true)}>Quick · up to 3 attempts</button>
+              </PopoverContent>
+            </Popover>}
             <button
               className="r-attach"
               type="button"
@@ -2484,7 +2273,7 @@ export function Chat({ roomId, me, channel, variant, agentName, activeArtifactId
               aria-label="Attach files"
               title="Attach files"
             >
-              <Paperclip size={15} />
+              <Paperclip size={15} />{showModelSelection && <span className="r-attach-caption">Attach</span>}
             </button>
             <button
               className="r-attach r-voice-btn"
@@ -2516,7 +2305,7 @@ export function Chat({ roomId, me, channel, variant, agentName, activeArtifactId
                   aria-label="Attach work context"
                   title="Attach work context"
                 >
-                  <Link2 size={15} />
+                  <Link2 size={15} />{showModelSelection && <span className="r-attach-caption">Context</span>}
                 </button>
               </PopoverTrigger>
               <PopoverContent
@@ -2560,19 +2349,6 @@ export function Chat({ roomId, me, channel, variant, agentName, activeArtifactId
                 </Command>
               </PopoverContent>
             </Popover>
-            {showModelSelection && (
-              <AgentModelPicker
-                mode={modelSelectionMode}
-                modelPolicy={specificModelPolicy}
-                defaultModel={defaultSpecificModel}
-                choices={specificModelChoices}
-                onModeChange={(next) => {
-                  setModelSelectionMode(next);
-                  if (next === "specific" && !specificModelPolicy && defaultSpecificModel) setSpecificModelPolicy(defaultSpecificModel);
-                }}
-                onSpecificModelChange={setSpecificModelPolicy}
-              />
-            )}
             <span className="r-composer-spacer" aria-hidden="true" />
             {/* The send button reflects the composer state — muted + disabled on empty input,
                 not a live accent button that does nothing (state-honesty). */}
@@ -2582,7 +2358,7 @@ export function Chat({ roomId, me, channel, variant, agentName, activeArtifactId
             {longJobActive && parsePublicNodeAgentRequest(text.trim()) && (
               <button className="r-mini-btn r-composer-redirect" onClick={() => send(undefined, undefined, "redirect")} disabled={!canSend} data-testid="chat-redirect" title="Stop the current run and redirect NodeAgent">Redirect</button>
             )}
-            <button className="r-send send" onClick={() => send()} disabled={!canSend} data-testid="chat-send" aria-label={longJobActive && parsePublicNodeAgentRequest(text.trim()) ? "Queue next agent request" : "Send message"} title={longJobActive && parsePublicNodeAgentRequest(text.trim()) ? "Queue next agent request" : "Send message"}><Send size={15} /></button>
+            <button className="r-send send" onClick={() => send()} disabled={!canSend} data-testid="chat-send" aria-label={longJobActive && parsePublicNodeAgentRequest(text.trim()) ? "Queue next agent request" : "Send message"} title={longJobActive && parsePublicNodeAgentRequest(text.trim()) ? "Queue next agent request" : "Send message"}>{showModelSelection ? <ArrowUp size={16} /> : <Send size={15} />}</button>
           </div>
         </div>
         {!isPrivate && (
@@ -2855,7 +2631,7 @@ function Bubble({
   };
 
   return (
-    <div className={"r-msg fx-msg" + (agent ? " agent" : "")} data-testid="chat-message" data-clientmsgid={m.clientMsgId} data-state={pending ? "pending" : "confirmed"} style={pending ? { opacity: 0.6 } : undefined}>
+    <div className={"r-msg fx-msg" + (agent ? " agent" : "")} data-testid="chat-message" data-own={mine ? "true" : undefined} data-clientmsgid={m.clientMsgId} data-state={pending ? "pending" : "confirmed"} style={pending ? { opacity: 0.6 } : undefined}>
       <span className={"r-avatar sm" + (agent ? " agent" : "")} style={avatarStyle}>{agent ? "N" : initials(m.author.name)}</span>
       <div className="body">
         <div className="meta">
