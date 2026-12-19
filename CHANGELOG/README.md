@@ -24,6 +24,7 @@ entries have not been invented or backfilled.
 ## Quality assurance
 
 - [Benchmark timeout budgets](qa/benchmark-timeout-budgets.md)
+- [Model default refresh](qa/model-refresh-noderoom.md)
 - [NodeKit note reference proof](qa/nodekit-note-reference-proof.md)
 - [Chat-native reference set](qa/chat-native-reference-set.md)
 - [Temporal diligence reference](qa/temporal-diligence-reference.md)
