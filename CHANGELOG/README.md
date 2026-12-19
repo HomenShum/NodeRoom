@@ -20,6 +20,7 @@ entries have not been invented or backfilled.
 ## Server
 
 - [Convex note reference persistence](server/convex-note-reference-persistence.md)
+- [Workbook verification](server/workbook-verification.md)
 
 ## Quality assurance
 
