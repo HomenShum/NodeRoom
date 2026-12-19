@@ -62,6 +62,7 @@ import { loadTweaks, saveTweaks } from "./mobileTweaks";
 import { IOSDevice, MobileStage } from "./MobileFrame";
 import { MobileHeader, type MobileHeaderAction } from "./shell/MobileHeader";
 import { haptic } from "./mobileUtil";
+import { AgentModelPicker, defaultSpecificModel, specificModelChoices } from "../AgentModelPicker";
 import { MODEL_REGISTRY } from "../../landing/modelRegistry";
 import type { AgentModelSelection } from "../../app/store";
 
@@ -206,7 +207,10 @@ const MODELS: ModelOpt[] = [
 ];
 
 export function mobileAgentModelSelection(modelId: string): AgentModelSelection {
-  return modelId === "auto" ? { mode: "adaptive" } : { mode: "specific", modelPolicy: modelId };
+  if (modelId === "auto") return { mode: "adaptive" };
+  if (modelId === "__room_free_route") return { mode: "free" };
+  if (modelId === "__room_top_paid_route") return { mode: "top_paid" };
+  return { mode: "specific", modelPolicy: modelId };
 }
 
 export function mobileDevicePreviewRequested(): boolean {
@@ -441,6 +445,7 @@ export function MobileApp({ live }: { live?: MobileLive } = {}): React.ReactElem
   const [attachMenu, setAttachMenu] = React.useState(false);
   const [modelMenu, setModelMenu] = React.useState(false);
   const [model, setModel] = React.useState<string>("auto");
+  const modelComposerRef = React.useRef<HTMLTextAreaElement>(null);
   const [attachments, setAttachments] = React.useState<AttachOpt[]>([]);
   const [voiceLive, setVoiceLive] = React.useState(false);
   const [pinned, setPinned] = React.useState<string[]>([]);
@@ -1044,7 +1049,11 @@ export function MobileApp({ live }: { live?: MobileLive } = {}): React.ReactElem
     files: Files,
   };
   const Screen = SCREENS[tab] || Home;
-  const activeModel = MODELS.find((m) => m.id === model) || MODELS[0];
+  const activeModel = MODELS.find((m) => m.id === model) ?? (
+    model === "__room_free_route" ? { ...MODELS[0], name: "Free route" }
+      : model === "__room_top_paid_route" ? { ...MODELS[0], name: "Top paid" }
+      : model !== "auto" ? { ...MODELS[0], name: model } : MODELS[0]
+  );
   const modelRoutingAvailable = composerMode === "agent" && (!live || agentLane === "room");
   const visibleModel = modelRoutingAvailable ? activeModel : MODELS[0];
   const askModeMeta: Record<ComposerMode, { ph: string; ctx: string }> = {
@@ -1458,6 +1467,7 @@ export function MobileApp({ live }: { live?: MobileLive } = {}): React.ReactElem
                   </div>
                 ) : (
                   <textarea
+                    ref={modelComposerRef}
                     className="na-ask-field"
                     rows={2}
                     value={draft}
@@ -1483,7 +1493,19 @@ export function MobileApp({ live }: { live?: MobileLive } = {}): React.ReactElem
                       </DropdownMenuContent>
                   </div>
                   </DropdownMenu>
-                  <DropdownMenu open={modelMenu && modelRoutingAvailable} onOpenChange={(nextOpen) => { setModelMenu(nextOpen); if (nextOpen) setAttachMenu(false); }}>
+                  {live && modelRoutingAvailable ? <AgentModelPicker
+                    mode={mobileAgentModelSelection(model).mode}
+                    modelPolicy={mobileAgentModelSelection(model).mode === "specific" ? model : ""}
+                    defaultModel={defaultSpecificModel}
+                    choices={specificModelChoices}
+                    onModeChange={(mode) => {
+                      if (mode === "adaptive") setModel("auto");
+                      else if (mode === "free") setModel("__room_free_route");
+                      else if (mode === "top_paid") setModel("__room_top_paid_route");
+                    }}
+                    onSpecificModelChange={setModel}
+                    focusComposer={() => modelComposerRef.current?.focus()}
+                  /> : <DropdownMenu open={modelMenu && modelRoutingAvailable} onOpenChange={(nextOpen) => { setModelMenu(nextOpen); if (nextOpen) setAttachMenu(false); }}>
                   <div className="na-ask-pop">
                     <DropdownMenuTrigger asChild>
                     <button
@@ -1508,7 +1530,7 @@ export function MobileApp({ live }: { live?: MobileLive } = {}): React.ReactElem
                       </DropdownMenuContent>
                     )}
                   </div>
-                  </DropdownMenu>
+                  </DropdownMenu>}
                   <span className="sp" />
                   <button className="na-ask-mic" onClick={listening ? stopVoice : startVoice} data-listening={listening ? "true" : undefined} aria-label="Dictate">{Ico("mic")}</button>
                   {draft.trim() ? (

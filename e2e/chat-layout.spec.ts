@@ -1,5 +1,5 @@
 /**
- * Chat-first layout: the default above 980px, also reachable with `?layout=chat`.
+ * Chat-first layout: the default at all responsive room widths, also reachable with `?layout=chat`.
  *
  * Persona: an analyst who came to ask the room's agent a question. In the full workspace they
  * meet a binder, a tab strip, a tour dock and a status rail before they find the composer. In the
@@ -129,7 +129,7 @@ test.describe("chat-first layout", () => {
 
   test("opens the work surface beside the conversation, conversation first in reading order", async ({ page }) => {
     await openRoom(page, "&layout=chat");
-    await page.getByRole("button", { name: "Toggle Work Surface panel" }).click();
+    await page.getByTestId("chat-work-toggle").click();
 
     const chat = page.getByTestId("copilot-panel");
     const work = page.getByTestId("artifact-panel");
@@ -137,18 +137,14 @@ test.describe("chat-first layout", () => {
     const chatBox = (await chat.boundingBox())!;
     const workBox = (await work.boundingBox())!;
     expect(chatBox.x, "conversation sits left of the work surface").toBeLessThan(workBox.x);
-    expect(workBox.width, "the work surface gets the larger share").toBeGreaterThan(chatBox.width);
-    // The reference set (design-dna rule 8) puts the conversation at 26-28% beside a canvas. Until
-    // 2026-11-29 an older !important panel rule held it at 350px (24%) and no assertion noticed.
-    const share = chatBox.width / 1440;
-    expect(share, `conversation keeps about 28% beside the work surface (was 24%), got ${(share * 100).toFixed(1)}%`).toBeGreaterThanOrEqual(0.26);
-    expect(share).toBeLessThanOrEqual(0.3);
+    expect(chatBox.width, "the conversation stays wider than work").toBeGreaterThan(workBox.width);
+    expect(chatBox.width / 1440).toBeGreaterThanOrEqual(0.5);
     const order = await page.locator(".r-workspace > [data-testid]").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-testid")));
     expect(order, "DOM order matches what is on screen").toEqual(["copilot-panel", "work-surface"]);
     await expect(page.getByTestId("chat-composer"), "composer stays available beside the artifact").toBeVisible();
     await expectNoHorizontalOverflow(page, "chat layout with work surface");
 
-    await page.getByRole("button", { name: "Toggle Work Surface panel" }).click();
+    await page.getByTestId("chat-work-toggle").click();
     await expect(work, "the same toggle closes it again").toBeHidden();
   });
 
@@ -272,7 +268,7 @@ test.describe("chat-first layout across widths", () => {
       });
     });
 
-    await page.getByRole("button", { name: "Toggle Work Surface panel" }).click();
+    await page.getByTestId("chat-work-toggle").click();
     await expect(page.getByTestId("artifact-panel")).toBeVisible();
     await page.getByRole("button", { name: "Toggle Room Binder panel" }).click();
     await expect(page.getByTestId("left-rail")).toBeVisible();
@@ -291,21 +287,24 @@ test.describe("chat-first layout across widths", () => {
     await openRoom(page, "&layout=chat");
     await expect(page.locator(".r-app")).toHaveAttribute("data-layout", "chat");
     await expectNoHorizontalOverflow(page, "chat layout at 1100");
-    await page.getByRole("button", { name: "Toggle Work Surface panel" }).click();
+    await page.getByTestId("chat-work-toggle").click();
     await expect(page.getByTestId("artifact-panel")).toBeVisible();
     await expectNoHorizontalOverflow(page, "chat layout at 1100 with work surface");
   });
 
-  test("does not apply at 980px or below, where the shell keeps its own single-pane rule", async ({ page }) => {
+  test("keeps chat primary at 900px and preserves its draft while work is open", async ({ page }) => {
     await page.setViewportSize({ width: 900, height: 800 });
-    await openRoom(page, "&layout=chat");
-    await expect(page.locator(".r-app")).toHaveAttribute("data-layout", "workspace");
-    await expect(page.getByTestId("chat-layout-toggles")).toHaveCount(0);
-
-    // Same for the default: with no parameter a compact screen still gets its single-pane shell.
     await openRoom(page);
-    await expect(page.locator(".r-app")).toHaveAttribute("data-layout", "workspace");
-    await expect(page.getByTestId("chat-layout-toggles")).toHaveCount(0);
-    await expect(page.getByTestId("artifact-panel"), "the work surface is the compact pane, as before").toBeVisible();
+    const composer = page.getByTestId("chat-composer");
+    await expect(page.locator(".r-app")).toHaveAttribute("data-layout", "chat");
+    await expect(page.getByTestId("artifact-panel")).toBeHidden();
+    await expect(composer).toBeVisible();
+    await composer.fill("Keep my draft");
+    await page.getByTestId("chat-work-toggle").click();
+    await expect(page.getByTestId("artifact-panel")).toBeVisible();
+    await expect(composer).toBeHidden();
+    await page.getByTestId("chat-work-toggle").click();
+    await expect(composer).toBeVisible();
+    await expect(composer).toHaveValue("Keep my draft");
   });
 });

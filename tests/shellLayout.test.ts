@@ -55,6 +55,6 @@ describe("room shell layout preference", () => {
     expect(initialPanels("workspace", { isCompact: false, isMid: false })).toEqual({ left: true, stage: true, copilot: true });
     expect(initialPanels("workspace", { isCompact: false, isMid: true })).toEqual({ left: false, stage: true, copilot: true });
     expect(initialPanels("workspace", { isCompact: true, isMid: false })).toEqual({ left: false, stage: true, copilot: false });
-    expect(initialPanels("chat", { isCompact: true, isMid: false })).toEqual(initialPanels("workspace", { isCompact: true, isMid: false }));
+    expect(initialPanels("chat", { isCompact: true, isMid: false })).toEqual({ left: false, stage: false, copilot: true });
   });
 });

@@ -3324,10 +3324,72 @@ body.nr-honesty-on [data-evidence-class="unsourced"]     { background-color: col
    on the composer's send and attach controls, so the chat layout ends its panels above the bar.
    76px = the bar's 12px offset + its 56px height + an 8px gap. */
 .r-app[data-layout="chat"]:has(~ .r-lending-proof-bar) .r-workspace { padding-bottom: 76px; }
-/* Beside an open work surface the conversation keeps 28% of the viewport (design-dna: chat is
-   26-28% beside a canvas in Langdock, Dropbox Dash and Semrush). The shell's panel rule in
-   primitives.css is !important and pins it to about 350px, so this has to be !important too. */
-.r-app[data-layout="chat"][data-work-open="true"] .nr-workspace > .r-panel.right { width: clamp(360px, 28vw, 520px) !important; }
+/* Chat stays primary even with work open. The existing workbook is the secondary surface. */
+.r-app[data-layout="chat"] .nr-workspace > .r-panel.right {
+  width: auto !important;
+  min-width: 0;
+  border: 0 !important;
+  box-shadow: none;
+  background: transparent;
+}
+.r-app[data-layout="chat"] .r-copilot-head { border-bottom: 0; background: transparent; }
+.r-app[data-layout="chat"] .r-chat { padding-inline: clamp(14px, 3vw, 30px); }
+.r-app[data-layout="chat"] .r-composer {
+  padding: 12px clamp(10px, 3vw, 30px) max(14px, env(safe-area-inset-bottom));
+  border-top: 0;
+}
+.r-app[data-layout="chat"] .r-input-wrap.r-input-stack { border-radius: 18px; padding: 8px 10px; }
+.r-app[data-layout="chat"] .r-composer-bar .r-attach.nr-chat-evidence-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto !important;
+  padding-inline: 8px;
+  gap: 5px;
+  white-space: nowrap;
+}
+.r-app[data-layout="chat"] .r-chat .r-msg[data-own="true"] { align-self: flex-end; max-width: 84%; }
+.r-app[data-layout="chat"] .r-chat .r-msg[data-own="true"] > .r-avatar { display: none; }
+.r-app[data-layout="chat"] .r-chat .r-msg[data-own="true"] .meta { justify-content: flex-end; }
+.r-app[data-layout="chat"] .r-chat .r-msg[data-own="true"] .r-md,
+.r-app[data-layout="chat"] .r-chat .r-msg[data-own="true"] .r-bubble-ask {
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px 14px 4px 14px;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+}
+@media (min-width: 981px) {
+  .r-app[data-layout="chat"][data-work-open="true"] .nr-workspace > [data-testid="work-surface"] {
+    flex: 0 0 45% !important;
+    max-width: 650px;
+    border-left: 1px solid var(--line);
+  }
+}
+@media (max-width: 980px) {
+  .r-app[data-layout="chat"] .nr-workspace > .r-panel.right {
+    position: relative;
+    inset: auto;
+    z-index: auto;
+    margin: 0 !important;
+    max-width: none !important;
+  }
+  .r-app[data-layout="chat"] .r-copilot-chatframe > .nr-chat-panel > .r-panel-head { display: none; }
+  .r-app[data-layout="chat"] .r-copilot-public-tab { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+  .r-app[data-layout="chat"] .r-composer-suggestions { display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; max-width: 100%; }
+  .r-app[data-layout="chat"] .r-composer-suggestions button { flex: none; }
+  .r-app[data-layout="chat"] .r-composer-kbd { display: none; }
+  .r-app[data-layout="chat"] .r-agent-receipt {
+    display: flex;
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+  .r-app[data-layout="chat"] .r-agent-receipt-main,
+  .r-app[data-layout="chat"] .r-agent-receipt-quote { flex: 1 0 100%; min-width: 0; }
+  .r-app[data-layout="chat"] .r-agent-receipt-main { text-align: left; }
+  .r-app[data-layout="chat"][data-work-open="true"] .nr-workspace > .r-panel.right,
+  .r-app[data-layout="chat"][data-binder-open="true"] .nr-workspace > .r-panel.right { display: none; }
+}
 /* First visit in the chat layout: one dismissible line above the conversation, in its column. */
 .r-chat-hint { flex: none; display: flex; align-items: center; gap: 10px; width: min(820px, calc(100% - 24px)); margin: 8px auto 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-secondary); color: var(--text-muted); font-size: 12.5px; line-height: 1.45; }
 .r-chat-hint > span { flex: 1; min-width: 0; }
@@ -3339,3 +3401,71 @@ body.nr-honesty-on [data-evidence-class="unsourced"]     { background-color: col
 @media (min-width: 981px) and (max-width: 1199px) {
   .r-app[data-layout="chat"] .r-panel.left { position: relative; inset: auto; z-index: auto; box-shadow: none; }
 }
+
+/* T3-style composer ordering and model chooser; NodeRoom tokens, not copied branding. */
+.r-composer-bar[data-model-first="true"] { min-width: 0; gap: 6px; }
+.r-composer-bar[data-model-first="true"] .r-model-picker { max-width: min(46%, 236px); flex: 0 1 auto; }
+.r-composer-bar[data-model-first="true"] .r-model-trigger { height: 32px; width: 100%; border-radius: 9px; }
+.r-composer-bar[data-model-first="true"] .r-attach { height: 31px; }
+.r-composer-bar[data-model-first="true"] .r-attach:has(.r-attach-caption) {
+  display: inline-flex; align-items: center; gap: 6px; width: auto !important; padding-inline: 8px;
+}
+.r-attach-caption { font-size: 11px; font-weight: 650; }
+.r-model-trigger[aria-expanded="true"] .r-model-chevron { transform: rotate(180deg); }
+.r-model-popover { padding: 0; border-radius: 13px; }
+.r-model-preview { padding: 10px 12px 4px; font-size: 11px; color: var(--text-muted); }
+.r-model-command { gap: 0; }
+.r-model-command [data-slot="command-input-wrapper"] { margin: 9px; border-radius: 8px; height: 40px; }
+.r-model-command [data-slot="command-input"] { height: 38px; }
+.r-model-body {
+  min-height: 0; display: grid; grid-template-columns: 46px minmax(0, 1fr); border-top: 1px solid var(--line);
+}
+.r-model-providers {
+  max-height: min(365px, calc(var(--radix-popover-content-available-height) - 90px));
+  overflow-y: auto; scrollbar-width: thin; display: flex; flex-direction: column; align-items: center;
+  gap: 4px; padding: 8px 4px; border-right: 1px solid var(--line); background: var(--bg-secondary);
+}
+.r-model-providers > button, .r-model-filter, .r-model-favorite {
+  display: grid; place-items: center; flex: none; width: 32px; height: 32px; color: var(--text-muted);
+  border: 1px solid transparent; border-radius: 8px; background: transparent; font-size: 10px; font-weight: 750;
+}
+.r-model-providers > button[aria-pressed="true"], .r-model-filter[aria-pressed="true"], .r-model-favorite[aria-pressed="true"],
+.r-model-providers > button:hover, .r-model-filter:hover, .r-model-favorite:hover {
+  background: var(--accent-tint); color: var(--accent-ink); border-color: var(--accent-border);
+}
+.r-model-providers > button:focus-visible, .r-model-filter:focus-visible, .r-model-favorite:focus-visible { outline: 2px solid var(--accent-primary); }
+.r-model-list { max-height: min(365px, calc(var(--radix-popover-content-available-height) - 90px)); padding: 6px; }
+.r-model-list [cmdk-list-sizer] { min-width: 0; }
+.r-model-row { display: grid; grid-template-columns: minmax(0, 1fr) 32px; align-items: center; gap: 3px; }
+.r-model-option { min-height: 47px; }
+.r-model-option-main { overflow: hidden; }
+.r-model-option-badges svg { color: var(--accent-ink); flex: none; }
+@media (max-width: 600px) {
+  .r-composer-bar[data-model-first="true"] { flex-wrap: nowrap; gap: 4px; }
+  .r-composer-bar[data-model-first="true"] .r-model-picker { flex: 0 1 auto; max-width: 41%; }
+  .r-composer-bar[data-model-first="true"] .r-model-trigger-badge,
+  .r-composer-bar[data-model-first="true"] .r-attach-caption { display: none; }
+  .r-composer-bar[data-model-first="true"] .r-attach:has(.r-attach-caption) { padding-inline: 6px; }
+  .r-model-body { grid-template-columns: 40px minmax(0, 1fr); }
+  .r-model-option { gap: 5px; padding-inline: 5px; }
+}
+
+@media (max-width: 460px) {
+  .r-composer-bar[data-model-first="true"] .nr-chat-evidence-button span { display: none; }
+  .r-composer-bar[data-model-first="true"] .r-model-picker { max-width: 37%; }
+  .r-composer-bar[data-model-first="true"] .r-model-trigger { padding-inline: 6px; }
+  .r-composer-bar[data-model-first="true"] .r-composer-redirect { max-width: 49px; overflow: hidden; text-overflow: ellipsis; }
+}
+
+.r-run-depth { min-width: 0; flex: none; display: inline-flex; align-items: center; gap: 3px; height: 31px; padding-inline: 7px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-primary); color: var(--text-muted); font-size: 11px; font-weight: 650; }
+.r-run-depth:hover, .r-run-depth:focus-visible, .r-run-depth[aria-expanded=true] { border-color: var(--accent-border); color: var(--accent-ink); }
+.r-run-depth-menu { width: min(240px, calc(100vw - 16px)); display: grid; padding: 10px; gap: 6px; font-size: 12px; }
+.r-run-depth-menu small { color: var(--text-muted); }
+.r-run-depth-menu button { border: 1px solid var(--line); border-radius: 7px; padding: 7px; text-align: left; }
+.r-run-depth-menu button[aria-pressed=true] { border-color: var(--accent-border); color: var(--accent-ink); }
+@media (max-width: 460px) { .r-run-depth { padding-inline: 4px; } .r-run-depth svg { display: none; } }
+
+/* Existing mobile live room uses the same model chooser and the same route adapter. */
+.na-ask-foot .r-model-picker { max-width: 52%; flex: 0 1 auto; }
+.na-ask-foot .r-model-trigger { height: 32px; max-width: 100%; }
+.na-ask-foot .r-model-trigger-badge { display: none; }
